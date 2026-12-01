@@ -230,7 +230,10 @@
             <!-- Publications Page -->
             <div id="publications" class="page">
                 <div class="page-content">
-                    <h1 class="page-title">Publications</h1>
+                    <div class="publications-heading">
+                        <h1 class="page-title">Publications</h1>
+                        <button type="button" class="teaching-action teaching-action-primary" id="publicationsExportOpen" disabled><span aria-hidden="true">📥</span> Export</button>
+                    </div>
                     <div class="cards-grid" id="publicationsContainer"></div>
                 </div>
             </div>
@@ -405,6 +408,37 @@
     <div class="khzana-frame" aria-hidden="true"></div>
     <div id="siteAudioPlayer" class="site-audio-hidden" aria-hidden="true"></div>
     <button id="audioToggleBtn" class="audio-toggle-btn" type="button" aria-label="Pause audio" title="Pause audio" hidden>⏸</button>
+    <dialog class="teaching-dialog publications-export-dialog" id="publicationsExportDialog" aria-labelledby="publicationsExportTitle">
+        <div class="teaching-dialog-header">
+            <div>
+                <p class="teaching-dialog-label">Publications</p>
+                <h2 id="publicationsExportTitle">Export citations</h2>
+            </div>
+            <form method="dialog"><button class="teaching-dialog-close" aria-label="Close export">×</button></form>
+        </div>
+        <label class="publications-select-all"><input type="checkbox" id="publicationsSelectAll"> Select all</label>
+        <p id="publicationsSelectionCount" class="publications-selection-count"></p>
+        <div id="publicationsExportList" class="publications-export-list"></div>
+        <p class="publications-export-note">Duplicate BibTeX keys are made unique in the exported file.</p>
+        <div class="publications-export-actions">
+            <button type="button" id="publicationsExportBib" class="teaching-action teaching-action-primary">Download .bib</button>
+            <button type="button" id="publicationsCopyCitations" class="teaching-action teaching-action-link">Copy formatted citations</button>
+        </div>
+        <p id="publicationsExportStatus" class="publications-export-status" role="status" aria-live="polite"></p>
+    </dialog>
+    <dialog class="teaching-dialog citation-dialog" id="citationDialog" aria-labelledby="citationDialogTitle">
+        <div class="teaching-dialog-header">
+            <div>
+                <p class="teaching-dialog-label">Publication</p>
+                <h2 id="citationDialogTitle">Cite this publication</h2>
+            </div>
+            <form method="dialog"><button class="teaching-dialog-close" aria-label="Close citation">×</button></form>
+        </div>
+        <p id="citationText" class="citation-text"></p>
+        <h3>BibTeX</h3>
+        <pre id="citationBibtex" class="citation-bibtex"></pre>
+        <button type="button" id="citationDownload" class="teaching-action teaching-action-primary">Download .bib</button>
+    </dialog>
     <dialog class="teaching-dialog" id="teachingDialog" aria-labelledby="teachingDialogTitle">
         <div class="teaching-dialog-header">
             <div>

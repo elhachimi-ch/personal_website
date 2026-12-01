@@ -823,6 +823,94 @@ body:not(.dark-mode) .sidebar {
     line-height: 1;
 }
 
+.citation-text {
+    line-height: 1.6;
+    margin-bottom: 20px;
+    overflow-wrap: anywhere;
+}
+
+.citation-bibtex {
+    max-height: 240px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 12px;
+    margin: 8px 0 20px;
+    border-radius: 6px;
+    background: var(--secondary);
+    font-size: 13px;
+}
+
+.publications-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 21px;
+}
+
+.publications-heading .page-title {
+    margin-bottom: 0;
+}
+
+.publications-heading .teaching-action {
+    gap: 6px;
+}
+
+.publications-export-dialog {
+    width: min(680px, calc(100% - 32px));
+}
+
+.publications-select-all,
+.publications-export-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+}
+
+.publications-select-all input,
+.publications-export-item input {
+    flex: 0 0 auto;
+    margin-top: 5px;
+    accent-color: var(--primary);
+}
+
+.publications-selection-count,
+.publications-export-note {
+    color: var(--text-light);
+    font-size: 14px;
+    margin: 8px 0;
+}
+
+.publications-export-list {
+    display: grid;
+    gap: 10px;
+    max-height: 40vh;
+    overflow-y: auto;
+    padding: 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+}
+
+.publications-export-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.publications-export-actions button:disabled,
+.publications-heading button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.publications-export-status:not(:empty) {
+    margin-top: 12px;
+}
+
 .teaching-sessions {
     list-style: none;
     display: grid;
@@ -1010,6 +1098,10 @@ body:not(.dark-mode) .sidebar {
     align-items: center;
     gap: 4px;
     font-family: 'candara', sans-serif;
+}
+
+#publicationsContainer button.action-btn {
+    line-height: 1.6;
 }
 
 .action-btn:hover {

@@ -11,7 +11,7 @@ A modern, responsive researcher portfolio website built with React and Tailwind 
   - Homepage with hero section and highlights
   - About Me
   - News & Updates
-  - Publications with action links (DOI, Publisher, PDF)
+  - Publications with action links (DOI, Publisher, PDF), citations, and BibTeX downloads
   - Projects & Grants with role badges (PI, Co-PI, Member)
   - Honors and Awards
   - People & Collaborators
@@ -66,6 +66,9 @@ To customize the content, you'll need to rebuild the site. The source code is av
 The site loads its Candara font files from `assets/media/fonts/candara/`.
 
 ### Updating Content
+
+Edit `assets/data/publications.bib` to update publications. Each card's Cite button displays a citation and downloads the original BibTeX entry.
+Use Export beside the Publications heading to select papers, download them as BibTeX, or copy formatted citations. Duplicate keys are made unique in bulk BibTeX downloads.
 
 Edit `assets/data/news.json` to update recent news. Add an optional `link_media` URL to an entry to show its Media button.
 
