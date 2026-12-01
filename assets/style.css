@@ -418,6 +418,32 @@ body:not(.dark-mode) .sidebar {
     margin: 0 auto;
 }
 
+.hero-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.hero-heading .hero-title {
+    margin-bottom: 0;
+}
+
+.hero-downloads {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.hero-downloads .hero-download-link {
+    padding: 0.17em 0.35em;
+    background-color: var(--primary);
+    color: white;
+    font-size: 15px;
+    text-decoration: none;
+}
+
 .hero-title {
     font-size: 64px;
     font-weight: bold;
@@ -447,6 +473,11 @@ body:not(.dark-mode) .sidebar {
     gap: 12px;
     margin-top: 10px;
     flex-wrap: wrap;
+}
+
+.cta-buttons .btn {
+    flex: 0 0 220px;
+    justify-content: center;
 }
 
 .btn {
@@ -479,7 +510,8 @@ body:not(.dark-mode) .sidebar {
 }
 
 .btn-secondary:hover {
-    background-color: var(--secondary-dark);
+    background-color: var(--primary-light);
+    color: white;
 }
 
 /* Highlights and Recent News */
@@ -1340,6 +1372,10 @@ body:not(.dark-mode) .sidebar {
 
     .cta-buttons {
         flex-direction: column;
+    }
+
+    .cta-buttons .btn {
+        flex-basis: auto;
     }
 
     .btn {
