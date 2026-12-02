@@ -5,7 +5,7 @@ mode: normal
 genre: anashid
 
 # Exact track to play by name. Leave empty to keep the random selection by genre. Must match a "name" value in assets/data/audios.csv (case-insensitive).
-# audio_name: roujola_daoudia
+audio_name: takbirat_eid_saoudi_tari9a
 
 # Seconds between automatic confetti bursts at the cursor (celebrations mode only)
 animation_automation_time_interval: 3
