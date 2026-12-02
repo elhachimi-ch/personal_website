@@ -179,5 +179,15 @@
         "Journal": "Agriculture",
         "Publisher": "MDPI",
         "Link": "https://www.mdpi.com/journal/agriculture"
+    },
+    {
+        "Journal": "Discover Computing",
+        "Publisher": "Springer",
+        "Link": "https://link.springer.com/journal/10791"
+    },
+    {
+        "Journal": "Sustainable Futures",
+        "Publisher": "Elsevier",
+        "Link": "https://www.sciencedirect.com/journal/sustainable-futures"
     }
 ]
