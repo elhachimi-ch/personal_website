@@ -1387,6 +1387,13 @@ body:not(.dark-mode) .sidebar {
         justify-content: flex-start;
         text-align: left;
     }
+
+    a[download],
+    #publicationsExportBib,
+    #citationDownload {
+        width: 100%;
+        flex: 0 0 100%;
+    }
 }
 
 @media (max-width: 1024px) {
