@@ -1388,7 +1388,7 @@ body:not(.dark-mode) .sidebar {
         text-align: left;
     }
 
-    a[download],
+    .document-download-link,
     #publicationsExportBib,
     #citationDownload {
         width: 100%;
