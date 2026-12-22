@@ -650,6 +650,27 @@
             }
         });
 
+        // Click outside an open dialog (on its backdrop) closes it
+        function isOnDialogBackdrop(dialog, event) {
+            if (event.target !== dialog) return false;
+            const rect = dialog.getBoundingClientRect();
+            return event.clientX < rect.left || event.clientX > rect.right ||
+                event.clientY < rect.top || event.clientY > rect.bottom;
+        }
+
+        document.querySelectorAll('dialog').forEach(dialog => {
+            // Only close when the press also started on the backdrop, so selecting
+            // text inside the dialog and releasing outside does not close it
+            let pressedOnBackdrop = false;
+            dialog.addEventListener('pointerdown', event => {
+                pressedOnBackdrop = isOnDialogBackdrop(dialog, event);
+            });
+            dialog.addEventListener('click', event => {
+                if (pressedOnBackdrop && isOnDialogBackdrop(dialog, event)) dialog.close();
+                pressedOnBackdrop = false;
+            });
+        });
+
         // Theme toggle button
         document.getElementById('themeToggle').addEventListener('click', toggleTheme);
 

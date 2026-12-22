@@ -276,7 +276,7 @@ body {
 
 .theme-toggle {
     width: 100%;
-    padding: 12px;
+    padding: 5px 16px;
     background-color: var(--green);
     border: none;
     border-radius: 8px;
@@ -478,6 +478,7 @@ body:not(.dark-mode) .sidebar {
 .cta-buttons .btn {
     flex: 0 0 220px;
     justify-content: center;
+    padding: 5px 16px;
 }
 
 .btn {
@@ -1479,7 +1480,7 @@ body:not(.dark-mode) .sidebar {
     }
 
     .theme-toggle {
-        padding: 8px;
+        padding: 4px 12px;
         font-size: 14px;
     }
 
@@ -1511,6 +1512,10 @@ body:not(.dark-mode) .sidebar {
     .btn {
         padding: 7px 14px;
         font-size: 14px;
+    }
+
+    .cta-buttons .btn {
+        padding: 4px 12px;
     }
 
     .highlights {
