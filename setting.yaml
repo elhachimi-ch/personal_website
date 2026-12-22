@@ -2,10 +2,10 @@
 mode: normal
 
 # Audio genre for non-Friday days, "random" to pick from the whole catalog, or "no" to disable audio.
-genre: ghayta_chichaoui
+# genre: ghayta_chichaoui
 
 # Exact track to play by name. Leave empty to keep the random selection by genre. Must match a "name" value in assets/data/audios.csv (case-insensitive).
-# audio_name: najma_nostalgique
+audio_name: ghayta_chichaoui
 
 # Seconds between automatic confetti bursts at the cursor (celebrations mode only)
 animation_automation_time_interval: 3
