@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Khzana braid as a closed ring with rounded corners, made to be used as a CSS border-image.
+     The braid is 10 units thick and the corners have an outer radius of 30, so the picture is cut
+     at 30 units (37.5%) from each side: four corner pieces, and four straight pieces of two
+     chevrons each that the browser repeats along the sides.
+     The braid runs anticlockwise: rightwards along the bottom, up the right side, leftwards along
+     the top and down the left side. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="320" height="320" viewBox="0 0 80 80">
+  <defs>
+    <!-- the braid itself, which the chevrons are cut to -->
+    <path id="ring" clip-rule="evenodd"
+          d="M 30,0 H 50 A 30,30 0 0 1 80,30 V 50 A 30,30 0 0 1 50,80 H 30 A 30,30 0 0 1 0,50 V 30 A 30,30 0 0 1 30,0 Z
+             M 30,10 H 50 A 20,20 0 0 1 70,30 V 50 A 20,20 0 0 1 50,70 H 30 A 20,20 0 0 1 10,50 V 30 A 20,20 0 0 1 30,10 Z"/>
+    <clipPath id="ring-clip"><use xlink:href="#ring" href="#ring"/></clipPath>
+    <!-- a quarter of the ring: the bottom side, then the bottom right corner, where the chevrons
+         turn with the braid. The lines run past the edges of the braid and are cut by the clip. -->
+    <g id="quarter">
+      <path d="M 30,68 L 37,75 L 30,82 M 40,68 L 47,75 L 40,82"/>
+      <path d="M 50.00,82.00 L 52.35,79.91 L 54.83,77.07 L 56.79,74.06 L 53.96,72.15 L 51.57,69.94 L 50.00,68.00"/>
+      <path d="M 62.25,79.56 L 63.62,76.73 L 64.83,73.16 L 65.48,69.63 L 62.13,68.95 L 59.08,67.82 L 56.89,66.63"/>
+      <path d="M 72.63,72.63 L 72.81,69.48 L 72.56,65.72 L 71.81,62.22 L 68.46,62.87 L 65.21,62.99 L 62.73,62.73"/>
+      <path d="M 79.56,62.25 L 78.53,59.27 L 76.86,55.89 L 74.83,52.94 L 71.98,54.82 L 69.02,56.18 L 66.63,56.89"/>
+    </g>
+  </defs>
+  <!-- the green of the braid, out to the square corners of the picture, so that no gap is left
+       between a rounded corner of the braid and the corner of the page -->
+  <path fill="#1E7C74" fill-rule="evenodd"
+        d="M 0,0 H 80 V 80 H 0 Z
+           M 30,10 H 50 A 20,20 0 0 1 70,30 V 50 A 20,20 0 0 1 50,70 H 30 A 20,20 0 0 1 10,50 V 30 A 20,20 0 0 1 30,10 Z"/>
+  <g clip-path="url(#ring-clip)" fill="none" stroke="#F7DCB4" stroke-width="2.2" stroke-linejoin="miter">
+    <use xlink:href="#quarter" href="#quarter"/>
+    <use xlink:href="#quarter" href="#quarter" transform="rotate(-90 40 40)"/>
+    <use xlink:href="#quarter" href="#quarter" transform="rotate(180 40 40)"/>
+    <use xlink:href="#quarter" href="#quarter" transform="rotate(90 40 40)"/>
+  </g>
+</svg>

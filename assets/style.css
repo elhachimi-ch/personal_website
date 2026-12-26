@@ -328,40 +328,23 @@ body:not(.dark-mode) .sidebar {
     --frame-size: 5px;
 }
 
+/* The braid runs anticlockwise around the page: rightwards along the bottom, up the right side,
+   leftwards along the top and down the left side, turning through a rounded corner each time.
+   It is one drawing used as a border image: its corners go in the corners of the page and its
+   straight pieces are repeated along the sides. The corners are three times as wide as the braid
+   (37.5% of the drawing), so the image area is that wide while the border itself stays
+   --frame-size wide. */
 .khzana-frame {
     position: fixed;
     top: 0;
     right: 0;
     bottom: 0;
     left: 0;
-    opacity: 0.35;
+    border: var(--frame-size) solid transparent;
+    border-image: url("media/img/khzana_frame_rounded.svg") 37.5% / calc(var(--frame-size) * 3) round;
+    opacity: 0.7;
     pointer-events: none;
     z-index: 1100;
-}
-
-/* The braid runs anticlockwise around the page: rightwards along the bottom, up the right side,
-   leftwards along the top and down the left side. The element draws the bottom and right sides;
-   its ::before is the same drawing turned half a turn, which gives the top and left sides. */
-.khzana-frame,
-.khzana-frame::before {
-    background-image:
-        url("media/img/khzana_frame_h.svg"),
-        url("media/img/khzana_frame.svg");
-    background-size:
-        auto var(--frame-size),
-        var(--frame-size) auto;
-    background-position: left bottom, right top;
-    background-repeat: repeat-x, repeat-y;
-}
-
-.khzana-frame::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    transform: rotate(180deg);
 }
 
 .mobile-menu-btn {
