@@ -7,6 +7,18 @@ genre: chaabi_fez
 # Exact track to play by name. Leave empty to keep the random selection by genre. Must match a "name" value in assets/data/audios.csv (case-insensitive).
 # audio_name: ghayta_chichaoui
 
+# Play the adan when a prayer time enters at the visitor's location, and show a hadith or proverb from assets/data/hadiths_proverbs.csv with it. "true" or "false".
+# The adan has priority: the background audio stops as soon as the prayer time enters.
+# Adan tracks are the "adan" rows of assets/data/audios.csv ("adan_fajr" rows are used for Fajr). Open the site with ?adan=test to preview it.
+# adan: true
+adan: true
+
+# How the Fajr and Isha times are calculated: "mwl" (Muslim World League), "morocco", "egypt", "isna" (North America) or "karachi".
+adan_method: morocco
+
+# Minutes of silence after the adan ends before the background audio resumes.
+adan_pause_after_minutes: 3
+
 # Seconds between automatic confetti bursts at the cursor (celebrations mode only)
 animation_automation_time_interval: 3
 

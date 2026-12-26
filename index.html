@@ -415,7 +415,22 @@
     </div>
     <div class="khzana-frame" aria-hidden="true"></div>
     <div id="siteAudioPlayer" class="site-audio-hidden" aria-hidden="true"></div>
+    <div id="adanAudioPlayer" class="site-audio-hidden" aria-hidden="true"></div>
     <button id="audioToggleBtn" class="audio-toggle-btn" type="button" aria-label="Pause audio" title="Pause audio" hidden>⏸</button>
+    <dialog class="teaching-dialog adan-dialog" id="adanDialog" aria-labelledby="adanDialogTitle">
+        <p class="teaching-dialog-label">Prayer time</p>
+        <h2 id="adanDialogTitle"></h2>
+        <p class="adan-place">
+            <span id="adanPlaceName"></span>
+            <button type="button" class="adan-place-change" id="adanPlaceChange">Change city</button>
+            <select class="adan-place-select" id="adanPlaceSelect" aria-label="City for the prayer times" hidden></select>
+        </p>
+        <p class="teaching-dialog-label adan-wisdom-type" id="adanWisdomType"></p>
+        <p class="adan-wisdom-text" id="adanWisdomText" dir="auto"></p>
+        <p class="adan-wisdom-translation" id="adanWisdomTranslation"></p>
+        <p class="adan-wisdom-source" id="adanWisdomSource"></p>
+        <form method="dialog"><button class="teaching-action teaching-action-primary" autofocus>Dismiss</button></form>
+    </dialog>
     <dialog class="teaching-dialog publications-export-dialog" id="publicationsExportDialog" aria-labelledby="publicationsExportTitle">
         <div class="teaching-dialog-header">
             <div>
@@ -457,6 +472,7 @@
         </div>
         <div id="teachingDialogSessions"></div>
     </dialog>
+    <script src="assets/prayer-times.js"></script>
     <script src="assets/mode-effects.js"></script>
     <script src="assets/publications.js"></script>
     <script src="assets/people.js"></script>

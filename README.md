@@ -74,6 +74,18 @@ Edit `assets/data/news.json` to update recent news. Add an optional `link_media`
 
 Edit `assets/data/teaching.json` to update courses. Each entry has a `title`, image path, optional `description` and `course_link`, and a `sessions` array of `date` and `place` entries for the teaching history. Remove or replace the example course and session with your own details.
 
+### Adan at prayer times
+
+With `adan: true` in `setting.yaml`, the adan has priority over everything else. When a prayer time enters at the visitor's location, background music stops at once, the adan plays once and a hadith or proverb shows in a modal that stays until Dismiss is pressed. Dismissing it does not stop the adan. Music resumes `adan_pause_after_minutes` (3 by default) after the adan ends. A page opened within 10 minutes after a prayer time starts with the adan instead of the music. Once the modal is dismissed, the floating audio button stops the adan early.
+
+- Adan tracks are the rows of `assets/data/audios.csv` with genre `adan`. Rows with genre `adan_fajr` are used for Fajr.
+- Hadiths and proverbs come from `assets/data/hadiths_proverbs.csv` (`type`, `text`, `translation`, `source`). Put a field in double quotes when it contains a comma.
+- `adan_method` in `setting.yaml` sets the Fajr and Isha calculation: `mwl`, `morocco`, `egypt`, `isna` or `karachi`.
+- The times are computed in the browser by `assets/prayer-times.js` and always shown on the visitor's own clock. The visitor's city is found from their IP address (no permission prompt). When that lookup fails, or places the visitor in a time zone other than the one their device is set to (VPN, proxy), the reference city of the device's time zone is used instead, from `assets/data/timezone_cities.json` (generated from the IANA time zone database).
+- The adan modal names the city the times are for ("Times for Shanghai") with a "Change city" control: it lists the cities that share the visitor's clock (Hong Kong, Singapore, ... for a PC on China time), and the browser remembers the choice (`localStorage`) for as long as the device stays in that time zone. This is the way to get the right times behind a VPN.
+- The adan starts at once wherever the browser allows sound. A browser that blocks sound until the visitor has clicked, tapped or typed on the page stays silent (no music either) and starts the adan at that first click, up to 10 minutes after the prayer time.
+- Open the site with `?adan=test` to preview it with the prayer that entered last, or `?adan=fajr` (`dhuhr`, `asr`, `maghrib`, `isha`) for a given prayer.
+
 Edit the following files in the source project:
 - `client/src/pages/Home.tsx` - Homepage content
 - `client/src/pages/About.tsx` - About page

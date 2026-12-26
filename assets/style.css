@@ -856,6 +856,70 @@ body:not(.dark-mode) .sidebar {
     line-height: 1;
 }
 
+/* Shown after the adan: a hadith or proverb */
+.adan-dialog {
+    text-align: center;
+}
+
+.adan-dialog h2 {
+    font-size: 26px;
+    margin-bottom: 6px;
+}
+
+.adan-place {
+    color: var(--text-light);
+    font-size: 14px;
+    margin-bottom: 20px;
+}
+
+.adan-place [hidden] {
+    display: none;
+}
+
+.adan-place-change {
+    margin-left: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-dark);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.adan-place-select {
+    max-width: 100%;
+    margin-left: 6px;
+    padding: 4px 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--card-bg);
+    color: var(--text-dark);
+    font: inherit;
+}
+
+.adan-wisdom-text {
+    font-size: 30px;
+    line-height: 1.8;
+    margin: 8px 0 12px;
+}
+
+.adan-wisdom-translation {
+    font-size: 18px;
+    font-style: italic;
+    line-height: 1.6;
+}
+
+.adan-wisdom-source {
+    color: var(--text-light);
+    font-size: 14px;
+    margin: 12px 0 24px;
+}
+
+.adan-wisdom-source:not(:empty)::before {
+    content: "— ";
+}
+
 .citation-text {
     line-height: 1.6;
     margin-bottom: 20px;
@@ -1582,6 +1646,11 @@ body:not(.dark-mode) .sidebar {
         z-index: 1200;
         box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18);
         transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+    }
+
+    /* display above would otherwise override the hidden attribute */
+    .audio-toggle-btn[hidden] {
+        display: none;
     }
 
     .audio-toggle-btn:hover {

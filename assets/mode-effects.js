@@ -4,7 +4,10 @@
         genre: 'no',
         audio_name: '',
         animation_automation_time_interval: 3,
-        celebration_when_click: false
+        celebration_when_click: false,
+        adan: true,
+        adan_method: 'mwl',
+        adan_pause_after_minutes: 3
     };
 
     function parseBoolean(value) {
@@ -15,6 +18,7 @@
     }
 
     const VALID_MODES = new Set(['normal', 'celebrations', '7idad']);
+    const ADAN_GENRES = ['adan', 'adan_fajr'];
     const AUDIOS_CSV_PATHS = ['assets/data/audios.csv', './assets/data/audios.csv', '/assets/data/audios.csv', '../assets/data/audios.csv'];
 
     function parseSettingYaml(text) {
@@ -46,6 +50,18 @@
                 const parsed = parseBoolean(value);
                 if (parsed !== null) {
                     settings.celebration_when_click = parsed;
+                }
+            } else if (key === 'adan') {
+                const parsed = parseBoolean(value);
+                if (parsed !== null) {
+                    settings.adan = parsed;
+                }
+            } else if (key === 'adan_method') {
+                settings.adan_method = value.toLowerCase();
+            } else if (key === 'adan_pause_after_minutes') {
+                const parsed = Number(value);
+                if (value !== '' && Number.isFinite(parsed) && parsed >= 0) {
+                    settings.adan_pause_after_minutes = parsed;
                 }
             }
         }
@@ -163,7 +179,8 @@
             return { enabled: false, genre };
         }
 
-        const tracks = genre === 'random' ? catalog : catalog.filter(t => t.genre === genre);
+        // The adan is only played at prayer times, never as random background music.
+        const tracks = genre === 'random' ? catalog.filter(t => !ADAN_GENRES.includes(t.genre)) : catalog.filter(t => t.genre === genre);
         const track = pickRandom(tracks);
         if (!track) {
             return { enabled: false, genre };
@@ -203,7 +220,7 @@
     };
 
     // Wraps the YouTube player in a small interface
-    // (play/pause/mute/unmute/isMuted/isPlaying/isBuffering/isEnded/getCurrentTime/seekTo)
+    // (play/pause/mute/unmute/isMuted/isPlaying/isBuffering/isEnded/getCurrentTime/seekTo/reloadAt)
     // used by the loop, resume and button logic below.
     function createYouTubePlayer(selection, onEvent) {
         return new Promise((resolve, reject) => {
@@ -245,10 +262,19 @@
                         isBuffering: () => player.getPlayerState() === YT.PlayerState.BUFFERING,
                         isEnded: () => player.getPlayerState() === YT.PlayerState.ENDED,
                         getCurrentTime: () => player.getCurrentTime(),
-                        seekTo: (seconds) => player.seekTo(seconds, true)
+                        seekTo: (seconds) => player.seekTo(seconds, true),
+                        // Loads the video again at a position, playing or ready to play.
+                        reloadAt: (seconds, play) => {
+                            const video = { videoId: selection.videoId, startSeconds: seconds };
+                            if (play) {
+                                player.loadVideoById(video);
+                            } else {
+                                player.cueVideoById(video);
+                            }
+                        }
                     }),
                     onStateChange: (event) => onEvent(stateNames[event.data] || 'other'),
-                    onError: (event) => onEvent('error', YOUTUBE_ERRORS[event.data] || `YouTube error ${event.data}`)
+                    onError: (event) => onEvent('error', YOUTUBE_ERRORS[event.data] || `YouTube error ${event.data}`, event.data)
                 }
             });
         });
@@ -262,13 +288,25 @@
         buttonBound: false,
         visibilityBound: false,
         shouldBePlaying: false,
-        failed: false
+        failed: false,
+        recovering: false,
+        recoveries: 0,
+        lastRecoveryAt: 0
     };
 
     function updateAudioBtn() {
         const audioBtn = document.getElementById('audioToggleBtn');
         const player = audioController.player;
-        if (!audioBtn || !player) return;
+        if (!audioBtn) return;
+
+        if (adanController.playing) {
+            audioBtn.hidden = false;
+            audioBtn.textContent = '⏹';
+            audioBtn.setAttribute('aria-label', 'Stop the adan');
+            audioBtn.title = 'Stop the adan';
+            return;
+        }
+        if (!player) return;
 
         const isPlaying = player.isPlaying();
         const isMuted = player.isMuted();
@@ -331,13 +369,38 @@
         if (audioBtn) audioBtn.hidden = true;
     }
 
-    function handlePlayerEvent(type, detail) {
+    // Error 5 is a hiccup of YouTube's own player (seen some seconds into a pause), not a dead link:
+    // the track is loaded again where it was, a little later each time.
+    const RECOVERABLE_YOUTUBE_ERROR = 5;
+    const MAX_RECOVERIES_PER_MINUTE = 3;
+    const RECOVERY_DELAY_MS = 2000;
+
+    function handlePlayerEvent(type, detail, errorCode) {
+        const player = audioController.player;
+
         if (type === 'error') {
-            disableAudio(detail);
+            if (audioController.recovering) return; // the same hiccup, reported again
+
+            if (Date.now() - audioController.lastRecoveryAt > 60000) audioController.recoveries = 0;
+            const canRecover = errorCode === RECOVERABLE_YOUTUBE_ERROR && player
+                && audioController.recoveries < MAX_RECOVERIES_PER_MINUTE;
+            if (!canRecover) {
+                disableAudio(detail);
+                return;
+            }
+
+            audioController.recovering = true;
+            audioController.recoveries++;
+            audioController.lastRecoveryAt = Date.now();
+            const position = player.getCurrentTime() || audioController.selection.start_time;
+            console.warn(`Audio "${audioController.selection.name}" hit a YouTube player error; loading it again (attempt ${audioController.recoveries}).`);
+            setTimeout(() => {
+                audioController.recovering = false;
+                player.reloadAt(position, audioController.shouldBePlaying);
+            }, RECOVERY_DELAY_MS * audioController.recoveries);
             return;
         }
 
-        const player = audioController.player;
         if (!player) return;
 
         if (type === 'ended') {
@@ -358,6 +421,12 @@
             // Keep the button label in sync: YouTube's isMuted() lags behind unMute(), and some state
             // changes (e.g. unmute) don't fire a player event.
             updateAudioBtn();
+
+            // The adan has priority: music that was still loading when it was paused may start anyway.
+            if (adanController.resumeMusic && player.isPlaying()) {
+                player.pause();
+                return;
+            }
 
             if (player.isEnded()) {
                 restartFromStartTime();
@@ -390,6 +459,11 @@
 
         audioBtn.addEventListener('click', (e) => {
             e.stopPropagation();
+            if (adanController.playing) {
+                adanController.stop();
+                return;
+            }
+
             const player = audioController.player;
             if (!player) return;
 
@@ -397,6 +471,8 @@
                 audioController.shouldBePlaying = false;
                 player.pause();
             } else {
+                clearTimeout(adanController.resumeMusicTimerId);
+                adanController.resumeMusic = false;
                 audioController.shouldBePlaying = true;
                 player.unmute();
                 player.play();
@@ -451,14 +527,608 @@
         bindAudioButton();
 
         // Start muted so browsers allow autoplay; the first user gesture unmutes.
+        // When an adan is being announced, the music waits for it instead.
+        if (adanController.busy) pauseMusicForAdan();
         const player = audioController.player;
         player.mute();
         player.seekTo(selection.start_time);
-        player.play();
+        if (audioController.shouldBePlaying) {
+            player.play();
+        } else {
+            player.pause();
+        }
         bindUnmuteOnGesture();
         bindVisibilityResume();
         startLoopCheck();
         updateAudioBtn();
+    }
+
+    // ---- Adan ----
+    // When a prayer time enters at the visitor's location, the adan plays once and a hadith or proverb is shown
+    // with it. The adan has priority: background music stops at once and stays quiet until a few minutes after it.
+
+    const WISDOMS_CSV_PATH = 'assets/data/hadiths_proverbs.csv';
+    const PRAYER_NAMES = {
+        fajr: ['Fajr', 'الفجر'],
+        dhuhr: ['Dhuhr', 'الظهر'],
+        asr: ['Asr', 'العصر'],
+        maghrib: ['Maghrib', 'المغرب'],
+        isha: ['Isha', 'العشاء']
+    };
+    const ADAN_GRACE_MS = 10 * 60 * 1000; // how long after a prayer time the adan may still start
+    const ADAN_PRIORITY_WAIT_MS = 3000; // how long the music waits at page load to know if it is a prayer time
+    const LOCATION_CACHE_KEY = 'adanLocation';
+    const LOCATION_CACHE_MS = 12 * 60 * 60 * 1000;
+    const LOCATION_LOOKUP_TIMEOUT_MS = 5000;
+    const TIMEZONE_CITIES_PATH = 'assets/data/timezone_cities.json';
+    const CITY_CHOICE_KEY = 'adanCity';
+
+    const adanController = {
+        tracks: [],
+        fajrTracks: [],
+        wisdoms: [],
+        method: 'mwl',
+        location: null,
+        schedule: [],
+        scheduleDay: '',
+        lastEntered: 0,
+        preview: null, // 'test' or a prayer, when the address asks for a preview (?adan=...)
+        busy: false, // from the announcement of a prayer to the end of its adan
+        playing: false,
+        player: null,
+        stop: () => {},
+        resumeMusic: false,
+        resumeMusicDelayMs: 3 * 60 * 1000, // quiet time between the end of the adan and the music
+        resumeMusicTimerId: null,
+        gestures: 0 // clicks, taps and key presses seen so far
+    };
+
+    const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    // Handles quoted fields, so a text may contain commas: "Whoever strives finds, and ...".
+    function parseCsvRows(text) {
+        const rows = [];
+        let row = [];
+        let field = '';
+        let quoted = false;
+
+        for (let i = 0; i < text.length; i++) {
+            const char = text[i];
+            if (quoted) {
+                if (char !== '"') {
+                    field += char;
+                } else if (text[i + 1] === '"') {
+                    field += '"';
+                    i++;
+                } else {
+                    quoted = false;
+                }
+            } else if (char === '"') {
+                quoted = true;
+            } else if (char === ',') {
+                row.push(field);
+                field = '';
+            } else if (char === '\n' || char === '\r') {
+                if (char === '\r' && text[i + 1] === '\n') i++;
+                row.push(field);
+                rows.push(row);
+                row = [];
+                field = '';
+            } else {
+                field += char;
+            }
+        }
+        row.push(field);
+        rows.push(row);
+
+        return rows.map(cells => cells.map(cell => cell.trim())).filter(cells => cells.some(Boolean));
+    }
+
+    async function loadWisdoms() {
+        try {
+            const response = await fetch(WISDOMS_CSV_PATH);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+            const [header, ...rows] = parseCsvRows((await response.text()).replace(/^\uFEFF/, ''));
+            const column = (name) => (header || []).map(h => h.toLowerCase()).indexOf(name);
+            const [typeIndex, textIndex, translationIndex, sourceIndex] = ['type', 'text', 'translation', 'source'].map(column);
+            if (textIndex === -1) throw new Error('missing "text" column');
+
+            return rows
+                .map(cells => ({
+                    type: cells[typeIndex] || '',
+                    text: cells[textIndex] || '',
+                    translation: cells[translationIndex] || '',
+                    source: cells[sourceIndex] || ''
+                }))
+                .filter(wisdom => wisdom.text);
+        } catch (error) {
+            console.warn(`Could not load ${WISDOMS_CSV_PATH}; nothing will be shown with the adan.`, error);
+            return [];
+        }
+    }
+
+    // Minutes ahead of UTC that a time zone is right now.
+    function timeZoneOffsetMinutes(timeZone) {
+        const minute = Math.floor(Date.now() / 60000) * 60000;
+        const parts = {};
+        new Intl.DateTimeFormat('en-US', {
+            timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric'
+        }).formatToParts(minute).forEach(part => { parts[part.type] = Number(part.value); });
+
+        return (Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute) - minute) / 60000;
+    }
+
+    // City-level position from the visitor's IP address: no permission prompt, and precise enough for prayer times.
+    // Includes the time zone of that place, to check it against this device's clock.
+    async function lookUpLocationByIp() {
+        const services = [
+            {
+                url: 'https://get.geojs.io/v1/ip/geo.json',
+                read: data => ({ lat: Number(data.latitude), lng: Number(data.longitude), timeZone: data.timezone, city: data.city })
+            },
+            {
+                url: 'https://ipwho.is/?fields=success,latitude,longitude,timezone,city',
+                read: data => ({ lat: Number(data.latitude), lng: Number(data.longitude), timeZone: data.timezone && data.timezone.id, city: data.city })
+            }
+        ];
+
+        for (const service of services) {
+            try {
+                const response = await fetch(service.url, { signal: AbortSignal.timeout(LOCATION_LOOKUP_TIMEOUT_MS) });
+                if (!response.ok) continue;
+
+                const place = service.read(await response.json());
+                if (Number.isFinite(place.lat) && Number.isFinite(place.lng) && (place.lat !== 0 || place.lng !== 0)) {
+                    return place;
+                }
+            } catch (error) {
+                continue;
+            }
+        }
+
+        return null;
+    }
+
+    const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const cityNameOf = (timeZone) => timeZone.split('/').pop().replace(/_/g, ' '); // Asia/Hong_Kong -> Hong Kong
+
+    // The reference city of every time zone: { "Africa/Casablanca": [latitude, longitude], ... }
+    let timeZoneCitiesRequest = null;
+    function loadTimeZoneCities() {
+        if (!timeZoneCitiesRequest) {
+            timeZoneCitiesRequest = fetch(TIMEZONE_CITIES_PATH).then((response) => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json();
+            });
+            timeZoneCitiesRequest.catch(() => { timeZoneCitiesRequest = null; }); // asked again next time
+        }
+        return timeZoneCitiesRequest;
+    }
+
+    // The reference city of this device's time zone (e.g. Africa/Casablanca -> Casablanca).
+    async function lookUpLocationByTimeZone() {
+        const timeZone = deviceTimeZone();
+        try {
+            const city = (await loadTimeZoneCities())[timeZone];
+            if (city) return { lat: city[0], lng: city[1], city: cityNameOf(timeZone), zone: timeZone };
+            console.warn(`No city known for the time zone "${timeZone}"; adan disabled.`);
+        } catch (error) {
+            console.warn(`Could not load ${TIMEZONE_CITIES_PATH}; adan disabled.`, error);
+        }
+        return null;
+    }
+
+    // The city the visitor picked in the adan modal, for as long as the device stays in the same time zone.
+    function readCityChoice() {
+        try {
+            const choice = JSON.parse(localStorage.getItem(CITY_CHOICE_KEY));
+            if (choice && choice.deviceZone === deviceTimeZone() && Number.isFinite(choice.lat) && Number.isFinite(choice.lng)) {
+                return choice;
+            }
+        } catch (error) {
+            // No usable choice.
+        }
+        return null;
+    }
+
+    // The visitor's own choice comes first. Otherwise their clock is the reference:
+    // the network location is only used when it agrees with it.
+    async function resolveVisitorLocation() {
+        const choice = readCityChoice();
+        if (choice) return choice;
+
+        const localOffset = -new Date().getTimezoneOffset();
+
+        try {
+            const cached = JSON.parse(localStorage.getItem(LOCATION_CACHE_KEY));
+            if (cached && cached.offset === localOffset && Date.now() - cached.savedAt < LOCATION_CACHE_MS) {
+                return cached;
+            }
+        } catch (error) {
+            // No usable cache.
+        }
+
+        const place = await lookUpLocationByIp();
+        let placeMatchesClock = Boolean(place);
+        try {
+            if (place && place.timeZone) placeMatchesClock = timeZoneOffsetMinutes(place.timeZone) === localOffset;
+        } catch (error) {
+            // Unknown time zone name: keep the location.
+        }
+
+        // No answer, or a VPN or proxy that puts the IP address in another time zone:
+        // fall back to the city of the time zone this device is set to.
+        if (!placeMatchesClock) return lookUpLocationByTimeZone();
+
+        const location = {
+            lat: Math.round(place.lat * 100) / 100,
+            lng: Math.round(place.lng * 100) / 100,
+            city: typeof place.city === 'string' ? place.city : '',
+            offset: localOffset,
+            savedAt: Date.now()
+        };
+        try {
+            localStorage.setItem(LOCATION_CACHE_KEY, JSON.stringify(location));
+        } catch (error) {
+            // Storage unavailable: look it up again next time.
+        }
+        return location;
+    }
+
+    // Prayer times of yesterday, today and tomorrow on the visitor's calendar, oldest first.
+    function buildPrayerSchedule(now) {
+        const { lat, lng } = adanController.location;
+        const entries = [];
+
+        for (let dayOffset = -1; dayOffset <= 1; dayOffset++) {
+            const day = new Date(now);
+            day.setDate(day.getDate() + dayOffset);
+            const times = window.PrayerTimes.compute(day.getFullYear(), day.getMonth() + 1, day.getDate(), lat, lng, adanController.method);
+            for (const prayer of Object.keys(times)) {
+                entries.push({ prayer, time: times[prayer] });
+            }
+        }
+
+        return entries.sort((a, b) => a.time - b.time);
+    }
+
+    // The prayer that entered last at the visitor's location (the last `prayer`, when one is named).
+    function lastEnteredPrayer(prayer) {
+        if (!adanController.location) return null;
+        const now = Date.now();
+        return buildPrayerSchedule(new Date())
+            .filter(entry => entry.time <= now && (!prayer || entry.prayer === prayer))
+            .pop() || null;
+    }
+
+    function checkPrayerTime() {
+        if (!adanController.location) return;
+
+        const now = new Date();
+        const dayKey = now.toDateString();
+        if (adanController.scheduleDay !== dayKey) {
+            adanController.schedule = buildPrayerSchedule(now);
+            adanController.scheduleDay = dayKey;
+        }
+
+        const entered = adanController.schedule.filter(entry => entry.time <= now.getTime()).pop();
+        if (!entered || entered.time <= adanController.lastEntered) return;
+
+        adanController.lastEntered = entered.time;
+        // Skip a prayer time that passed while the device was asleep.
+        if (now.getTime() - entered.time <= ADAN_GRACE_MS) {
+            announcePrayer(entered);
+        }
+    }
+
+    // Background music makes way for the adan, from the announcement until a moment after the adan ends.
+    function pauseMusicForAdan() {
+        clearTimeout(adanController.resumeMusicTimerId);
+        if (!audioController.shouldBePlaying) return; // no music, or paused by the visitor
+
+        adanController.resumeMusic = true;
+        audioController.shouldBePlaying = false;
+        if (audioController.player) audioController.player.pause();
+        updateAudioBtn();
+    }
+
+    // The music stops, the hadith shows and the adan starts, all at once. Where the browser refuses
+    // to play sound before the visitor's first click, the adan starts at that click (until `soundDeadline`).
+    function announcePrayer(entry, soundDeadline = entry.time + ADAN_GRACE_MS) {
+        if (adanController.busy) return;
+        adanController.busy = true;
+        pauseMusicForAdan();
+        showWisdom(entry);
+
+        // The Fajr adan has its own wording, so it gets its own tracks when there are any.
+        const useFajrTracks = entry.prayer === 'fajr' && adanController.fajrTracks.length > 0;
+        playAdan([...(useFajrTracks ? adanController.fajrTracks : adanController.tracks)], soundDeadline);
+    }
+
+    // Plays a random track of the queue once; an unplayable one makes way for the next.
+    async function playAdan(queue, soundDeadline) {
+        const track = queue.splice(Math.floor(Math.random() * queue.length), 1)[0];
+        const container = document.getElementById('adanAudioPlayer');
+
+        await ensureYouTubeApiLoaded();
+        if (!track || !container || !window.YT || !window.YT.Player) {
+            finishAdan();
+            return;
+        }
+
+        let done = false;
+        let started = false;
+        let gesturesAtLastTry = adanController.gestures;
+        let watchIntervalId = null;
+
+        function end(tryNextTrack) {
+            if (done) return;
+            done = true;
+            clearInterval(watchIntervalId);
+            try {
+                adanController.player.destroy();
+            } catch (error) {
+                // The player was still loading.
+            }
+            adanController.player = null;
+            adanController.playing = false;
+
+            const audioBtn = document.getElementById('audioToggleBtn');
+            if (audioBtn) audioBtn.hidden = !audioController.player || audioController.failed;
+            updateAudioBtn();
+
+            if (tryNextTrack) {
+                playAdan(queue, soundDeadline);
+            } else {
+                finishAdan();
+            }
+        }
+
+        const mount = document.createElement('div');
+        container.replaceChildren(mount);
+
+        adanController.playing = true;
+        adanController.stop = () => end(false);
+        adanController.player = new YT.Player(mount, {
+            width: '2',
+            height: '2',
+            videoId: track.videoId,
+            playerVars: { autoplay: 1, controls: 0, disablekb: 1, playsinline: 1, rel: 0, start: track.start_time },
+            events: {
+                onReady: (event) => {
+                    event.target.unMute();
+                    event.target.setVolume(100);
+                    event.target.playVideo();
+                },
+                onStateChange: (event) => {
+                    if (event.data === YT.PlayerState.PLAYING) {
+                        started = true;
+                    } else if (event.data === YT.PlayerState.ENDED) {
+                        end(false);
+                    }
+                },
+                onError: (event) => {
+                    console.warn(`Adan "${track.name}" (${track.link}) cannot be played: ${YOUTUBE_ERRORS[event.data] || `YouTube error ${event.data}`}. Replace its link in assets/data/audios.csv.`);
+                    end(true);
+                }
+            }
+        });
+        updateAudioBtn();
+
+        watchIntervalId = setInterval(() => {
+            const player = adanController.player;
+            const ready = player && typeof player.getPlayerState === 'function';
+
+            if (!started) {
+                if (Date.now() > soundDeadline) {
+                    end(false); // too late for this prayer
+                } else if (ready && adanController.gestures !== gesturesAtLastTry) {
+                    // The browser refused to play sound before the visitor's first click: try again at each one.
+                    gesturesAtLastTry = adanController.gestures;
+                    player.playVideo();
+                }
+            } else if (track.end_time !== null && player.getCurrentTime() >= track.end_time) {
+                end(false);
+            } else if (player.getPlayerState() === YT.PlayerState.PAUSED) {
+                player.playVideo(); // paused by the browser, e.g. in a background tab
+            }
+        }, 500);
+    }
+
+    // The adan is over (or could not play): the music comes back after a quiet moment.
+    function finishAdan() {
+        adanController.busy = false;
+        if (adanController.resumeMusic) {
+            adanController.resumeMusicTimerId = setTimeout(resumeMusicAfterAdan, adanController.resumeMusicDelayMs);
+        }
+    }
+
+    // Opens the modal with a random hadith or proverb. It stays until it is dismissed, whatever the adan does.
+    function showWisdom(entry) {
+        const dialog = document.getElementById('adanDialog');
+        const wisdom = pickRandom(adanController.wisdoms);
+        if (!wisdom || !dialog || typeof dialog.showModal !== 'function') return;
+
+        showPrayerTitle(entry);
+        showPlace();
+
+        const fields = {
+            adanWisdomType: wisdom.type,
+            adanWisdomText: wisdom.text,
+            adanWisdomTranslation: wisdom.translation,
+            adanWisdomSource: wisdom.source
+        };
+        for (const [id, value] of Object.entries(fields)) {
+            const element = document.getElementById(id);
+            element.textContent = value;
+            element.hidden = !value;
+        }
+        // Arabic text gets the Arabic font; anything else keeps the site font.
+        const textElement = document.getElementById('adanWisdomText');
+        if (/[\u0600-\u06FF]/.test(wisdom.text)) {
+            textElement.lang = 'ar';
+        } else {
+            textElement.removeAttribute('lang');
+        }
+
+        // Still open since the previous prayer: it now shows this one.
+        if (!dialog.open) dialog.showModal();
+    }
+
+    // "Isha · العشاء · 7:02 PM", on the visitor's clock.
+    function showPrayerTitle(entry) {
+        const [prayerName, prayerNameArabic] = PRAYER_NAMES[entry.prayer];
+        const arabicName = document.createElement('bdi');
+        arabicName.lang = 'ar';
+        arabicName.textContent = prayerNameArabic;
+        const time = new Date(entry.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        document.getElementById('adanDialogTitle').replaceChildren(`${prayerName} · `, arabicName, ` · ${time}`);
+    }
+
+    // Says which city the times are for, next to the control that changes it.
+    function showPlace() {
+        const name = document.getElementById('adanPlaceName');
+        const button = document.getElementById('adanPlaceChange');
+        const select = document.getElementById('adanPlaceSelect');
+        if (!name || !button || !select) return;
+
+        const city = adanController.location && adanController.location.city;
+        name.textContent = city ? `Times for ${city}` : '';
+        button.textContent = city ? 'Change city' : 'Choose your city';
+        button.hidden = false;
+        select.hidden = true;
+    }
+
+    // The network only gives a guess of where the visitor is, and behind a VPN the main city of their time zone
+    // stands in (Shanghai for somebody in Hong Kong). The visitor can pick the right city among those that
+    // share their clock; the browser remembers it.
+    function bindCityChoice() {
+        const button = document.getElementById('adanPlaceChange');
+        const select = document.getElementById('adanPlaceSelect');
+        if (!button || !select) return;
+
+        let cities = {};
+        button.addEventListener('click', async () => {
+            try {
+                cities = await loadTimeZoneCities();
+            } catch (error) {
+                console.warn(`Could not load ${TIMEZONE_CITIES_PATH}; the city cannot be changed.`, error);
+                return;
+            }
+
+            const offset = -new Date().getTimezoneOffset();
+            const known = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : Object.keys(cities);
+            const zones = known
+                .filter((zone) => {
+                    try {
+                        return Boolean(cities[zone]) && !zone.startsWith('Antarctica/') && timeZoneOffsetMinutes(zone) === offset;
+                    } catch (error) {
+                        return false; // a time zone this browser does not know
+                    }
+                })
+                .sort((a, b) => cityNameOf(a).localeCompare(cityNameOf(b)));
+
+            const current = adanController.location && adanController.location.zone;
+            const placeholder = new Option('Choose a city…', '', true, !zones.includes(current));
+            placeholder.disabled = true;
+            select.replaceChildren(placeholder, ...zones.map(zone => new Option(cityNameOf(zone), zone, false, zone === current)));
+            button.hidden = true;
+            select.hidden = false;
+            select.focus();
+        });
+
+        select.addEventListener('change', () => {
+            if (cities[select.value]) chooseCity(select.value, cities[select.value]);
+        });
+    }
+
+    function chooseCity(zone, coordinates) {
+        const location = { lat: coordinates[0], lng: coordinates[1], city: cityNameOf(zone), zone, deviceZone: deviceTimeZone() };
+        try {
+            localStorage.setItem(CITY_CHOICE_KEY, JSON.stringify(location));
+        } catch (error) {
+            // Storage unavailable: the choice holds for this visit only.
+        }
+
+        adanController.location = location;
+        adanController.scheduleDay = ''; // the schedule is built again for this city
+        adanController.lastEntered = Date.now(); // only the prayers to come are announced there
+
+        const preview = adanController.preview;
+        const entered = lastEnteredPrayer(preview && preview !== 'test' ? preview : '');
+        if (entered) showPrayerTitle(entered);
+        showPlace();
+
+        // An adan that started for the other city stops when it is not a prayer time in this one.
+        if (!preview && adanController.playing && !(entered && Date.now() - entered.time <= ADAN_GRACE_MS)) {
+            adanController.stop();
+        }
+    }
+
+    function resumeMusicAfterAdan() {
+        if (!adanController.resumeMusic || adanController.playing) return;
+        adanController.resumeMusic = false;
+
+        const player = audioController.player;
+        if (player && !audioController.failed) {
+            audioController.shouldBePlaying = true;
+            player.play();
+            updateAudioBtn();
+        }
+    }
+
+    async function initAdan(settings, catalog) {
+        if (!settings.adan) return;
+
+        if (!window.PrayerTimes) {
+            console.warn('assets/prayer-times.js is not loaded; adan disabled.');
+            return;
+        }
+
+        adanController.tracks = catalog.filter(track => track.genre === 'adan');
+        adanController.fajrTracks = catalog.filter(track => track.genre === 'adan_fajr');
+        if (!adanController.tracks.length && !adanController.fajrTracks.length) {
+            console.warn('No "adan" tracks in audios.csv; adan disabled.');
+            return;
+        }
+
+        if (window.PrayerTimes.METHODS[settings.adan_method]) {
+            adanController.method = settings.adan_method;
+        } else {
+            console.warn(`Unknown adan_method "${settings.adan_method}"; falling back to mwl.`);
+        }
+
+        adanController.wisdoms = await loadWisdoms();
+        bindAudioButton();
+        bindCityChoice();
+
+        for (const type of ['pointerup', 'keydown']) {
+            window.addEventListener(type, () => { adanController.gestures++; }, { capture: true, passive: true });
+        }
+
+        adanController.resumeMusicDelayMs = settings.adan_pause_after_minutes * 60 * 1000;
+        adanController.location = await resolveVisitorLocation();
+
+        // Preview without waiting for a prayer time: ?adan=test announces the prayer that entered last,
+        // ?adan=fajr (or dhuhr, asr, maghrib, isha) a given one.
+        // Also read after the page hash (#home?adan=test), where it is easy to type it by mistake.
+        const preview = new URLSearchParams(window.location.search).get('adan')
+            || new URLSearchParams(window.location.hash.split('?')[1] || '').get('adan');
+        const entered = lastEnteredPrayer();
+        if (preview === 'test' || (preview && Object.hasOwn(PRAYER_NAMES, preview))) {
+            adanController.preview = preview;
+            const entry = lastEnteredPrayer(preview === 'test' ? '' : preview)
+                || { prayer: preview === 'test' ? 'dhuhr' : preview, time: Date.now() };
+            announcePrayer(entry, Date.now() + ADAN_GRACE_MS);
+        } else if (entered && Date.now() - entered.time <= ADAN_GRACE_MS) {
+            // The page opens just after a prayer time entered: the adan comes first.
+            announcePrayer(entered);
+        }
+
+        // From here on, prayer times are announced as they enter (once a location is known).
+        adanController.lastEntered = Date.now();
+        setInterval(checkPrayerTime, 1000);
     }
 
     function initCelebrations(settings) {
@@ -522,6 +1192,10 @@
             settings.genre = 'no';
         }
 
+        // The adan is set up first: when the page opens in a prayer time, the music waits for it.
+        // A slow location lookup does not hold the music back for long.
+        const adanSetUp = initAdan(settings, catalog).catch(error => console.warn('Could not set up the adan.', error));
+        await Promise.race([adanSetUp, wait(ADAN_PRIORITY_WAIT_MS)]);
         await configurePlayer(resolveAudioSelection(settings, catalog));
 
         if (settings.mode === 'celebrations') {
