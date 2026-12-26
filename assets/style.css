@@ -337,18 +337,31 @@ body:not(.dark-mode) .sidebar {
     opacity: 0.35;
     pointer-events: none;
     z-index: 1100;
+}
+
+/* The braid runs anticlockwise around the page: rightwards along the bottom, up the right side,
+   leftwards along the top and down the left side. The element draws the bottom and right sides;
+   its ::before is the same drawing turned half a turn, which gives the top and left sides. */
+.khzana-frame,
+.khzana-frame::before {
     background-image:
         url("media/img/khzana_frame_h.svg"),
-        url("media/img/khzana_frame_h.svg"),
-        url("media/img/khzana_frame.svg"),
         url("media/img/khzana_frame.svg");
     background-size:
         auto var(--frame-size),
-        auto var(--frame-size),
-        var(--frame-size) auto,
         var(--frame-size) auto;
-    background-position: left top, left bottom, left top, right top;
-    background-repeat: repeat-x, repeat-x, repeat-y, repeat-y;
+    background-position: left bottom, right top;
+    background-repeat: repeat-x, repeat-y;
+}
+
+.khzana-frame::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    transform: rotate(180deg);
 }
 
 .mobile-menu-btn {

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Site icon: zellige eight-pointed star (khatim), two squares with one turned 45 degrees,
+     in the red and green of the Moroccan flag, with a small green star on red in the middle. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- the two squares -->
+  <rect x="12" y="12" width="40" height="40" fill="#C1272D"/>
+  <polygon points="32,3.72 60.28,32 32,60.28 3.72,32" fill="#006233"/>
+  <!-- where they overlap -->
+  <polygon points="52,23.72 52,40.28 40.28,52 23.72,52 12,40.28 12,23.72 23.72,12 40.28,12" fill="#C1272D"/>
+  <!-- cream joints along both squares, as between zellige tiles -->
+  <g fill="none" stroke="#FBF3E4" stroke-width="2.6" stroke-linejoin="miter">
+    <rect x="12" y="12" width="40" height="40"/>
+    <polygon points="32,3.72 60.28,32 32,60.28 3.72,32"/>
+  </g>
+  <!-- the same star again, small, in the middle -->
+  <g fill="#006233" stroke="#FBF3E4" stroke-width="2.4" stroke-linejoin="miter">
+    <rect x="25" y="25" width="14" height="14"/>
+    <polygon points="32,22.1 41.9,32 32,41.9 22.1,32"/>
+  </g>
+  <g fill="#006233">
+    <rect x="25" y="25" width="14" height="14"/>
+    <polygon points="32,22.1 41.9,32 32,41.9 22.1,32"/>
+  </g>
+</svg>
