@@ -1,0 +1,28 @@
+[
+  {
+    "title": "World Top 20% Scholar",
+    "type": "Ranking",
+    "issuer": "ScholarlyIndex",
+    "topic": "Environmental Science and Ecology",
+    "window": { "start": null, "end": 2025 },
+    "issued": "December 2026",
+    "description": "",
+    "buttons": [
+      { "label": "Certificate", "url": "assets/media/certificates/scholarlyindex_2026_environmental_science_ecology.pdf" },
+      { "label": "Verify", "url": "https://scholarlyindex.com/verify/SI2026-R-FA2227AC-E3B1DD4E" }
+    ]
+  },
+  {
+    "title": "Top 14.13%",
+    "type": "Ranking",
+    "issuer": "ScholarlyIndex",
+    "topic": "Hydrological Forecasting Using AI",
+    "window": { "start": 2021, "end": 2025 },
+    "issued": "December 2026",
+    "description": "",
+    "buttons": [
+      { "label": "Certificate", "url": "assets/media/certificates/scholarlyindex_2026_hydrological_forecasting_ai.pdf" },
+      { "label": "Verify", "url": "https://scholarlyindex.com/verify/SI2026-P-FA2227AC-48C3F2A5" }
+    ]
+  }
+]

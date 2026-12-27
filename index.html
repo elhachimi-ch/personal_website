@@ -31,11 +31,7 @@
                     <li class="nav-item"><a href="#publications" class="nav-link" data-page="publications">Publications</a></li>
                     <li class="nav-item"><a href="#teaching" class="nav-link" data-page="teaching">Teaching</a></li>
                     <li class="nav-item"><a href="#projects" class="nav-link" data-page="projects">Projects & Grants</a></li>
-                    
-                    <!-- Awards section temporarily removed 
-                    <li class="nav-item"><a href="#awards" class="nav-link" data-page="awards">Honors and Awards</a></li>
-                    -->
-                    
+                    <li class="nav-item"><a href="#awards" class="nav-link" data-page="awards">Achievements</a></li>
                     <li class="nav-item"><a href="#people" class="nav-link" data-page="people">People</a></li>
                     <li class="nav-item"><a href="#code" class="nav-link" data-page="code">Code & Demos</a></li>
                     <li class="nav-item nav-group" id="servicesNavGroup">
@@ -293,39 +289,8 @@
             <!-- Awards Page -->
             <div id="awards" class="page">
                 <div class="page-content">
-                    <h1 class="page-title">Honors & Awards</h1>
-                    <div class="cards-grid">
-                        <div class="card">
-                            <div class="card-title">Best Paper Award</div>
-                            <div class="card-meta">2024 | International Conference on Machine Learning</div>
-                            <div class="card-description">Recognized for outstanding research contribution in deep learning and computer vision.</div>
-                        </div>
-                        <div class="card">
-                            <div class="card-title">Research Excellence Award</div>
-                            <div class="card-meta">2023 | University Research Office</div>
-                            <div class="card-description">Awarded for significant contributions to research and innovation in artificial intelligence.</div>
-                        </div>
-                        <div class="card">
-                            <div class="card-title">Young Researcher Award</div>
-                            <div class="card-meta">2023 | National Academy of Sciences</div>
-                            <div class="card-description">Recognition for outstanding research achievements by early-career researchers.</div>
-                        </div>
-                        <div class="card">
-                            <div class="card-title">Innovation Prize</div>
-                            <div class="card-meta">2022 | Tech Innovation Forum</div>
-                            <div class="card-description">Honored for developing innovative solutions in machine learning and AI applications.</div>
-                        </div>
-                        <div class="card">
-                            <div class="card-title">Teaching Excellence Award</div>
-                            <div class="card-meta">2022 | University Faculty</div>
-                            <div class="card-description">Recognized for exceptional contributions to student education and mentorship.</div>
-                        </div>
-                        <div class="card">
-                            <div class="card-title">Collaboration Award</div>
-                            <div class="card-meta">2021 | International Research Network</div>
-                            <div class="card-description">Awarded for fostering international collaboration and knowledge exchange.</div>
-                        </div>
-                    </div>
+                    <h1 class="page-title">Awards &amp; Achievements</h1>
+                    <div class="cards-grid" id="awardsContainer"></div>
                 </div>
             </div>
 
@@ -483,6 +448,7 @@
     <script src="assets/code-demos.js"></script>
     <script src="assets/reviewing.js"></script>
     <script src="assets/teaching.js"></script>
+    <script src="assets/awards.js"></script>
     <script>
         (function() {
             const tableBody = document.querySelector('#newsTable tbody');

@@ -13,7 +13,7 @@ A modern, responsive researcher portfolio website built with React and Tailwind 
   - News & Updates
   - Publications with action links (DOI, Publisher, PDF), citations, and BibTeX downloads
   - Projects & Grants with role badges (PI, Co-PI, Member)
-  - Honors and Awards
+  - Awards & Achievements with topic, ranking window and certificate buttons
   - People & Collaborators
 
 ## Hosting on GitHub Pages
@@ -73,6 +73,8 @@ Use Export beside the Publications heading to select papers, download them as Bi
 Edit `assets/data/news.json` to update recent news. Add an optional `link_media` URL to an entry to show its Media button.
 
 Edit `assets/data/teaching.json` to update courses. Each entry has a `title`, image path, optional `description` and `course_link`, and a `sessions` array of `date` and `place` entries for the teaching history. Remove or replace the example course and session with your own details.
+
+Edit `assets/data/acheavements_awards.json` to update awards and achievements; cards appear in file order. Only `title` is required. The other fields are `type`, `issuer`, `topic`, `issued`, `description`, `window` (`start` and `end` years of the ranking calculation; use `null` for `start` when there is none, which shows as "Through 2025") and `buttons`, a list of `label` and `url` pairs that open in a new tab. A `url` can be a web link or a file such as a PDF in `assets/media/certificates/`.
 
 ### Adan at prayer times
 
