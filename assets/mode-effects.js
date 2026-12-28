@@ -7,7 +7,8 @@
         celebration_when_click: false,
         adan: true,
         adan_method: 'mwl',
-        adan_pause_after_minutes: 3
+        adan_pause_after_minutes: 3,
+        wisdom_hourly: true
     };
 
     function parseBoolean(value) {
@@ -62,6 +63,11 @@
                 const parsed = Number(value);
                 if (value !== '' && Number.isFinite(parsed) && parsed >= 0) {
                     settings.adan_pause_after_minutes = parsed;
+                }
+            } else if (key === 'wisdom_hourly') {
+                const parsed = parseBoolean(value);
+                if (parsed !== null) {
+                    settings.wisdom_hourly = parsed;
                 }
             }
         }
@@ -544,10 +550,12 @@
     }
 
     // ---- Adan ----
-    // When a prayer time enters at the visitor's location, the adan plays once and a hadith or proverb is shown
-    // with it. The adan has priority: background music stops at once and stays quiet until a few minutes after it.
+    // When a prayer time enters at the visitor's location, the adan plays once and a wisdom (hadith or proverb)
+    // is shown with it. The adan has priority: background music stops at once and stays quiet until a few minutes after it.
+    // The same modal also opens with a wisdom at the start of every hour, without any sound.
 
-    const WISDOMS_CSV_PATH = 'assets/data/hadiths_proverbs.csv';
+    const WISDOMS_PATH = 'assets/data/wisdom.json';
+    const HOUR_START_GRACE_MS = 2 * 60 * 1000; // how long after the start of an hour its wisdom may still show
     const PRAYER_NAMES = {
         fajr: ['Fajr', 'الفجر'],
         dhuhr: ['Dhuhr', 'الظهر'],
@@ -566,7 +574,6 @@
     const adanController = {
         tracks: [],
         fajrTracks: [],
-        wisdoms: [],
         method: 'mwl',
         location: null,
         schedule: [],
@@ -585,67 +592,43 @@
 
     const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-    // Handles quoted fields, so a text may contain commas: "Whoever strives finds, and ...".
-    function parseCsvRows(text) {
-        const rows = [];
-        let row = [];
-        let field = '';
-        let quoted = false;
+    // The hadiths and proverbs: [{ "type": "hadith", "text": "...", "translation": "...", "source": "..." }, ...]
+    // Read once, for the adan and for the start of every hour.
+    let wisdoms = [];
+    let wisdomsRequest = null;
+    function loadWisdoms() {
+        if (!wisdomsRequest) {
+            wisdomsRequest = (async () => {
+                try {
+                    const response = await fetch(WISDOMS_PATH);
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
-        for (let i = 0; i < text.length; i++) {
-            const char = text[i];
-            if (quoted) {
-                if (char !== '"') {
-                    field += char;
-                } else if (text[i + 1] === '"') {
-                    field += '"';
-                    i++;
-                } else {
-                    quoted = false;
+                    const entries = await response.json();
+                    if (!Array.isArray(entries)) throw new Error('not a list');
+
+                    const field = (entry, name) => (typeof entry[name] === 'string' ? entry[name].trim() : '');
+                    wisdoms = entries
+                        .filter(entry => entry && typeof entry === 'object')
+                        .map(entry => ({
+                            type: field(entry, 'type'),
+                            text: field(entry, 'text'),
+                            translation: field(entry, 'translation'),
+                            source: field(entry, 'source')
+                        }))
+                        .filter(wisdom => wisdom.text);
+                } catch (error) {
+                    console.warn(`Could not load ${WISDOMS_PATH}; no wisdom will be shown.`, error);
                 }
-            } else if (char === '"') {
-                quoted = true;
-            } else if (char === ',') {
-                row.push(field);
-                field = '';
-            } else if (char === '\n' || char === '\r') {
-                if (char === '\r' && text[i + 1] === '\n') i++;
-                row.push(field);
-                rows.push(row);
-                row = [];
-                field = '';
-            } else {
-                field += char;
-            }
+            })();
         }
-        row.push(field);
-        rows.push(row);
-
-        return rows.map(cells => cells.map(cell => cell.trim())).filter(cells => cells.some(Boolean));
+        return wisdomsRequest;
     }
 
-    async function loadWisdoms() {
-        try {
-            const response = await fetch(WISDOMS_CSV_PATH);
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-            const [header, ...rows] = parseCsvRows((await response.text()).replace(/^\uFEFF/, ''));
-            const column = (name) => (header || []).map(h => h.toLowerCase()).indexOf(name);
-            const [typeIndex, textIndex, translationIndex, sourceIndex] = ['type', 'text', 'translation', 'source'].map(column);
-            if (textIndex === -1) throw new Error('missing "text" column');
-
-            return rows
-                .map(cells => ({
-                    type: cells[typeIndex] || '',
-                    text: cells[textIndex] || '',
-                    translation: cells[translationIndex] || '',
-                    source: cells[sourceIndex] || ''
-                }))
-                .filter(wisdom => wisdom.text);
-        } catch (error) {
-            console.warn(`Could not load ${WISDOMS_CSV_PATH}; nothing will be shown with the adan.`, error);
-            return [];
-        }
+    // A value given in the address (?adan=test), also read after the page hash (#home?adan=test),
+    // where it is easy to type it by mistake.
+    function addressParameter(name) {
+        return new URLSearchParams(window.location.search).get(name)
+            || new URLSearchParams(window.location.hash.split('?')[1] || '').get(name);
     }
 
     // Minutes ahead of UTC that a time zone is right now.
@@ -833,7 +816,7 @@
         updateAudioBtn();
     }
 
-    // The music stops, the hadith shows and the adan starts, all at once. Where the browser refuses
+    // The music stops, the wisdom shows and the adan starts, all at once. Where the browser refuses
     // to play sound before the visitor's first click, the adan starts at that click (until `soundDeadline`).
     function announcePrayer(entry, soundDeadline = entry.time + ADAN_GRACE_MS) {
         if (adanController.busy) return;
@@ -944,14 +927,22 @@
         }
     }
 
-    // Opens the modal with a random hadith or proverb. It stays until it is dismissed, whatever the adan does.
-    function showWisdom(entry) {
+    // Opens the modal with a random hadith or proverb, for the prayer that entered (`entry`) or, without one,
+    // for the hour that started at `hourStart`. It stays until it is dismissed, whatever the adan does.
+    function showWisdom(entry, hourStart = Date.now()) {
         const dialog = document.getElementById('adanDialog');
-        const wisdom = pickRandom(adanController.wisdoms);
+        const wisdom = pickRandom(wisdoms);
         if (!wisdom || !dialog || typeof dialog.showModal !== 'function') return;
 
-        showPrayerTitle(entry);
-        showPlace();
+        dialog.dataset.kind = entry ? 'prayer' : 'hour';
+        document.getElementById('adanDialogLabel').textContent = entry ? 'Prayer time' : 'Wisdom of the hour';
+        document.getElementById('adanPlace').hidden = !entry;
+        if (entry) {
+            showPrayerTitle(entry);
+            showPlace();
+        } else {
+            document.getElementById('adanDialogTitle').textContent = formatClockTime(hourStart);
+        }
 
         const fields = {
             adanWisdomType: wisdom.type,
@@ -972,8 +963,13 @@
             textElement.removeAttribute('lang');
         }
 
-        // Still open since the previous prayer: it now shows this one.
+        // Still open since the previous prayer or hour: it now shows this one.
         if (!dialog.open) dialog.showModal();
+    }
+
+    // "7:02 PM", on the visitor's clock.
+    function formatClockTime(time) {
+        return new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
 
     // "Isha · العشاء · 7:02 PM", on the visitor's clock.
@@ -982,8 +978,7 @@
         const arabicName = document.createElement('bdi');
         arabicName.lang = 'ar';
         arabicName.textContent = prayerNameArabic;
-        const time = new Date(entry.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        document.getElementById('adanDialogTitle').replaceChildren(`${prayerName} · `, arabicName, ` · ${time}`);
+        document.getElementById('adanDialogTitle').replaceChildren(`${prayerName} · `, arabicName, ` · ${formatClockTime(entry.time)}`);
     }
 
     // Says which city the times are for, next to the control that changes it.
@@ -1099,7 +1094,7 @@
             console.warn(`Unknown adan_method "${settings.adan_method}"; falling back to mwl.`);
         }
 
-        adanController.wisdoms = await loadWisdoms();
+        await loadWisdoms();
         bindAudioButton();
         bindCityChoice();
 
@@ -1112,9 +1107,7 @@
 
         // Preview without waiting for a prayer time: ?adan=test announces the prayer that entered last,
         // ?adan=fajr (or dhuhr, asr, maghrib, isha) a given one.
-        // Also read after the page hash (#home?adan=test), where it is easy to type it by mistake.
-        const preview = new URLSearchParams(window.location.search).get('adan')
-            || new URLSearchParams(window.location.hash.split('?')[1] || '').get('adan');
+        const preview = addressParameter('adan');
         const entered = lastEnteredPrayer();
         if (preview === 'test' || (preview && Object.hasOwn(PRAYER_NAMES, preview))) {
             adanController.preview = preview;
@@ -1129,6 +1122,32 @@
         // From here on, prayer times are announced as they enter (once a location is known).
         adanController.lastEntered = Date.now();
         setInterval(checkPrayerTime, 1000);
+    }
+
+    // ---- Wisdom of the hour ----
+    // At the start of every hour on the visitor's clock, the modal opens with a random wisdom, until it is
+    // dismissed. No sound, and the music keeps playing. A prayer being announced keeps the modal for itself.
+    async function initHourlyWisdom(settings) {
+        if (!settings.wisdom_hourly) return;
+
+        await loadWisdoms();
+        if (!wisdoms.length) return;
+
+        const startOfHour = (date) => new Date(date).setMinutes(0, 0, 0);
+        let lastHour = startOfHour(new Date()); // the hour the page opened in is not announced
+
+        // Preview without waiting for the next hour: ?wisdom=test
+        if (addressParameter('wisdom') === 'test' && !adanController.busy) showWisdom(null, lastHour);
+
+        setInterval(() => {
+            const now = Date.now();
+            const hour = startOfHour(now);
+            if (hour === lastHour) return;
+
+            lastHour = hour;
+            // Skip an hour that started while the device was asleep.
+            if (now - hour <= HOUR_START_GRACE_MS && !adanController.busy) showWisdom(null, hour);
+        }, 1000);
     }
 
     function initCelebrations(settings) {
@@ -1196,6 +1215,7 @@
         // A slow location lookup does not hold the music back for long.
         const adanSetUp = initAdan(settings, catalog).catch(error => console.warn('Could not set up the adan.', error));
         await Promise.race([adanSetUp, wait(ADAN_PRIORITY_WAIT_MS)]);
+        initHourlyWisdom(settings).catch(error => console.warn('Could not set up the wisdom of the hour.', error));
         await configurePlayer(resolveAudioSelection(settings, catalog));
 
         if (settings.mode === 'celebrations') {

@@ -852,7 +852,7 @@ body:not(.dark-mode) .sidebar {
     line-height: 1;
 }
 
-/* Shown after the adan: a hadith or proverb */
+/* Shown with the adan and at the start of every hour: a hadith or proverb */
 .adan-dialog {
     text-align: center;
 }
@@ -860,6 +860,11 @@ body:not(.dark-mode) .sidebar {
 .adan-dialog h2 {
     font-size: 26px;
     margin-bottom: 6px;
+}
+
+/* At the start of an hour there is no city line under the title */
+.adan-dialog[data-kind="hour"] h2 {
+    margin-bottom: 20px;
 }
 
 .adan-place {
