@@ -1453,10 +1453,16 @@
         fuse.frame = frame;
         frame.after(fuse.ash, fuse.ember, spark, fuse.tip);
 
-        window.addEventListener('resize', () => {
+        // The frame changes size with the window, and also when the window gets or loses its scrollbar (a long
+        // page is opened): the frame stops at the scrollbar. No resize event is sent for that, so the frame
+        // itself is watched; otherwise the burning point would stay where the frame used to be, under the
+        // scrollbar.
+        const layOutAgain = () => {
             fuse.path = null;
             tickFuse();
-        });
+        };
+        if (window.ResizeObserver) new ResizeObserver(layOutAgain).observe(frame);
+        else window.addEventListener('resize', layOutAgain);
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden) tickFuse(); // catch up after a while in a background tab
         });

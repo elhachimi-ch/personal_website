@@ -2,10 +2,10 @@
 mode: normal
 
 # Audio genre for non-Friday days, "random" to pick from the whole catalog, or "no" to disable audio.
-genre: enthousiastic
+# genre: enthousiastic
 
 # Exact track to play by name. Leave empty to keep the random selection by genre. Must match a "name" value in assets/data/audios.csv (case-insensitive).
-# audio_name: ghayta_chichaoui
+audio_name: now_its_time
 
 # Play the adan when a prayer time enters at the visitor's location, and show a hadith or proverb from assets/data/wisdom.json with it. "true" or "false".
 # The adan has priority: the background audio stops as soon as the prayer time enters.
