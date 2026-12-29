@@ -2,16 +2,16 @@
 // PrayerTimes.compute(year, month, day, latitude, longitude, method) returns the
 // five prayer times of that calendar day at that place, as timestamps (ms).
 (function (root) {
-    // Sun depression angles (degrees) for Fajr and Isha, and minutes added to a prayer.
+    // Sun depression angles (degrees) for Sobh and Isha, and minutes added to a prayer.
     const METHODS = {
-        mwl: { fajr: 18, isha: 17 },
-        morocco: { fajr: 19, isha: 17, offsets: { dhuhr: 5, maghrib: 5 } },
-        egypt: { fajr: 19.5, isha: 17.5 },
-        isna: { fajr: 15, isha: 15 },
-        karachi: { fajr: 18, isha: 18 }
+        mwl: { sobh: 18, isha: 17 },
+        morocco: { sobh: 19, isha: 17, offsets: { dhuhr: 5, maghrib: 5 } },
+        egypt: { sobh: 19.5, isha: 17.5 },
+        isna: { sobh: 15, isha: 15 },
+        karachi: { sobh: 18, isha: 18 }
     };
 
-    const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+    const PRAYERS = ['sobh', 'dhuhr', 'asr', 'maghrib', 'isha'];
     const SUNSET_ANGLE = 0.833; // refraction + the sun's radius
     const ASR_SHADOW_FACTOR = 1; // shadow = object length + noon shadow
 
@@ -66,11 +66,11 @@
             return sunAngleTime(angle, portion, 1);
         }
 
-        let hours = { fajr: 5, sunrise: 6, dhuhr: 12, asr: 13, sunset: 18, isha: 18 };
+        let hours = { sobh: 5, sunrise: 6, dhuhr: 12, asr: 13, sunset: 18, isha: 18 };
         for (let pass = 0; pass < 2; pass++) {
             const portion = (name) => (Number.isFinite(hours[name]) ? hours[name] : 12) / 24;
             hours = {
-                fajr: sunAngleTime(method.fajr, portion('fajr'), -1),
+                sobh: sunAngleTime(method.sobh, portion('sobh'), -1),
                 sunrise: sunAngleTime(SUNSET_ANGLE, portion('sunrise'), -1),
                 dhuhr: midDay(portion('dhuhr')),
                 asr: asrTime(portion('asr')),
@@ -79,13 +79,13 @@
             };
         }
 
-        // High latitudes: twilight may never end. Cap Fajr and Isha at a share of the night.
+        // High latitudes: twilight may never end. Cap Sobh and Isha at a share of the night.
         if (Number.isFinite(hours.sunrise) && Number.isFinite(hours.sunset)) {
             const night = fix(hours.sunrise - hours.sunset, 24);
-            const fajrShare = method.fajr / 60 * night;
+            const sobhShare = method.sobh / 60 * night;
             const ishaShare = method.isha / 60 * night;
-            if (!Number.isFinite(hours.fajr) || fix(hours.sunrise - hours.fajr, 24) > fajrShare) {
-                hours.fajr = hours.sunrise - fajrShare;
+            if (!Number.isFinite(hours.sobh) || fix(hours.sunrise - hours.sobh, 24) > sobhShare) {
+                hours.sobh = hours.sunrise - sobhShare;
             }
             if (!Number.isFinite(hours.isha) || fix(hours.isha - hours.sunset, 24) > ishaShare) {
                 hours.isha = hours.sunset + ishaShare;

@@ -20,7 +20,7 @@
     }
 
     const VALID_MODES = new Set(['normal', 'celebrations', '7idad']);
-    const ADAN_GENRES = ['adan', 'adan_fajr'];
+    const ADAN_GENRES = ['adan', 'adan_sobh'];
     const AUDIOS_CSV_PATHS = ['assets/data/audios.csv', './assets/data/audios.csv', '/assets/data/audios.csv', '../assets/data/audios.csv'];
 
     function parseSettingYaml(text) {
@@ -563,7 +563,7 @@
     const WISDOMS_PATH = 'assets/data/wisdom.json';
     const HOUR_START_GRACE_MS = 2 * 60 * 1000; // how long after the start of an hour its wisdom may still show
     const PRAYER_NAMES = {
-        fajr: ['Fajr', 'الفجر'],
+        sobh: ['Sobh', 'الصبح'],
         dhuhr: ['Dhuhr', 'الظهر'],
         asr: ['Asr', 'العصر'],
         maghrib: ['Maghrib', 'المغرب'],
@@ -579,7 +579,7 @@
 
     const adanController = {
         tracks: [],
-        fajrTracks: [],
+        sobhTracks: [],
         method: 'mwl',
         location: null,
         schedule: [],
@@ -846,9 +846,9 @@
         pauseMusicForAdan();
         showWisdom(entry);
 
-        // The Fajr adan has its own wording, so it gets its own tracks when there are any.
-        const useFajrTracks = entry.prayer === 'fajr' && adanController.fajrTracks.length > 0;
-        playAdan([...(useFajrTracks ? adanController.fajrTracks : adanController.tracks)], soundDeadline);
+        // The Sobh adan has its own wording, so it gets its own tracks when there are any.
+        const useSobhTracks = entry.prayer === 'sobh' && adanController.sobhTracks.length > 0;
+        playAdan([...(useSobhTracks ? adanController.sobhTracks : adanController.tracks)], soundDeadline);
     }
 
     // Plays a random track of the queue once; an unplayable one makes way for the next.
@@ -1105,8 +1105,8 @@
         }
 
         adanController.tracks = catalog.filter(track => track.genre === 'adan');
-        adanController.fajrTracks = catalog.filter(track => track.genre === 'adan_fajr');
-        if (!adanController.tracks.length && !adanController.fajrTracks.length) {
+        adanController.sobhTracks = catalog.filter(track => track.genre === 'adan_sobh');
+        if (!adanController.tracks.length && !adanController.sobhTracks.length) {
             console.warn('No "adan" tracks in audios.csv; adan disabled.');
             return;
         }
@@ -1123,7 +1123,7 @@
         await preparePrayerTimes(settings);
 
         // Preview without waiting for a prayer time: ?adan=test announces the prayer that entered last,
-        // ?adan=fajr (or dhuhr, asr, maghrib, isha) a given one.
+        // ?adan=sobh (or dhuhr, asr, maghrib, isha) a given one.
         const preview = addressParameter('adan');
         const entered = lastEnteredPrayer();
         if (preview === 'test' || (preview && Object.hasOwn(PRAYER_NAMES, preview))) {
@@ -1171,7 +1171,7 @@
     // The khzana frame burns like the fuse of a bomb. It is whole when a prayer time enters, burns the way the
     // braid runs (down the left side, along the bottom, up the right side and back along the top) and is used
     // up when the next prayer time enters. So its speed follows the wait: the four sides burn in an hour and a
-    // half between Maghrib and Isha, and take the whole night between Isha and Fajr.
+    // half between Maghrib and Isha, and take the whole night between Isha and Sobh.
     // Hovering the burning point shows the time left, counting down.
 
     const FUSE_TEST_LAP_MS = 60 * 1000; // ?fuse=test burns the whole frame in a minute, again and again
