@@ -334,17 +334,213 @@ body:not(.dark-mode) .sidebar {
    straight pieces are repeated along the sides. The corners are three times as wide as the braid
    (37.5% of the drawing), so the image area is that wide while the border itself stays
    --frame-size wide. */
-.khzana-frame {
+.khzana-frame,
+.khzana-fuse-ash,
+.khzana-fuse-ember {
     position: fixed;
     top: 0;
     right: 0;
     bottom: 0;
     left: 0;
     border: var(--frame-size) solid transparent;
-    border-image: url("media/img/khzana_frame_rounded.svg") 37.5% / calc(var(--frame-size) * 3) round;
-    opacity: 0.7;
     pointer-events: none;
     z-index: 1100;
+}
+
+.khzana-frame,
+.khzana-fuse-ash {
+    border-image: url("media/img/khzana_frame_rounded.svg") 37.5% / calc(var(--frame-size) * 3) round;
+    opacity: 0.7;
+}
+
+/* The frame is also a fuse (assets/mode-effects.js): it is whole when a prayer time enters and is
+   used up when the next one does. Seen from the centre of the page, the burning point is at the
+   angle --fuse-from and the burnt part takes the --fuse-burnt degrees that follow it clockwise.
+   The braid still to burn is the frame itself, with the burnt part masked out. */
+.khzana-frame.is-fuse {
+    -webkit-mask-image: conic-gradient(from var(--fuse-from), transparent var(--fuse-burnt), #000 0);
+    mask-image: conic-gradient(from var(--fuse-from), transparent var(--fuse-burnt), #000 0);
+}
+
+/* The burnt part: the same braid, charred */
+.khzana-fuse-ash {
+    filter: grayscale(1) brightness(0.5);
+    opacity: 0.4;
+    -webkit-mask-image: conic-gradient(from var(--fuse-from), #000 var(--fuse-burnt), transparent 0);
+    mask-image: conic-gradient(from var(--fuse-from), #000 var(--fuse-burnt), transparent 0);
+}
+
+body.dark-mode .khzana-fuse-ash {
+    filter: grayscale(1) brightness(0.9);
+    opacity: 0.3;
+}
+
+/* The --fuse-trail degrees just behind the burning point still glow. The glow is painted over the
+   whole box and cut down to the ring that the braid covers. */
+.khzana-fuse-ember {
+    border-radius: calc(var(--frame-size) * 3);
+    background: conic-gradient(from var(--fuse-from),
+        #FFD98A 0deg,
+        #F2711C calc(var(--fuse-trail) * 0.25),
+        rgba(160, 30, 30, 0.55) calc(var(--fuse-trail) * 0.6),
+        transparent var(--fuse-trail)) border-box;
+    -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
+}
+
+/* The burning point. Wider than the flame, so that it is easy to hover. */
+.khzana-fuse-spark {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 28px;
+    height: 28px;
+    margin: -14px 0 0 -14px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    cursor: help;
+    z-index: 1150;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.khzana-fuse-spark:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.khzana-fuse-spark::before {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    border-radius: 50%;
+    background: radial-gradient(circle,
+        #FFFBE6 0 10%,
+        #FFD15C 22%,
+        rgba(255, 140, 30, 0.85) 36%,
+        rgba(230, 70, 20, 0.35) 54%,
+        transparent 70%);
+    animation: khzana-fuse-flicker 0.13s steps(2, jump-none) infinite alternate,
+        khzana-fuse-pulse 0.37s ease-in-out infinite alternate;
+}
+
+.khzana-fuse-spark:hover::before,
+.khzana-fuse-spark:focus-visible::before {
+    inset: -3px;
+}
+
+.khzana-fuse-particle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 3px;
+    height: 3px;
+    margin: -1.5px 0 0 -1.5px;
+    border-radius: 50%;
+    background: #FFE9A8;
+    box-shadow: 0 0 4px 1px rgba(255, 140, 30, 0.9);
+    pointer-events: none;
+    animation: khzana-fuse-fly 0.7s linear infinite;
+}
+
+/* The fuse is used up: the prayer time enters */
+.khzana-fuse-spark.is-boom::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle, #FFFFFF 0, #FFD98A 30%, rgba(240, 90, 20, 0.6) 55%, transparent 70%);
+    pointer-events: none;
+    animation: khzana-fuse-boom 0.9s ease-out forwards;
+}
+
+@keyframes khzana-fuse-flicker {
+    from { opacity: 0.72; }
+    to { opacity: 1; }
+}
+
+@keyframes khzana-fuse-pulse {
+    from { transform: scale(0.82); }
+    to { transform: scale(1.15); }
+}
+
+@keyframes khzana-fuse-fly {
+    from { transform: translate(0, 0) scale(1); opacity: 1; }
+    to { transform: translate(var(--dx, 0), var(--dy, 0)) scale(0.2); opacity: 0; }
+}
+
+@keyframes khzana-fuse-boom {
+    from { transform: scale(0.5); opacity: 1; }
+    to { transform: scale(10); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .khzana-fuse-spark::before,
+    .khzana-fuse-spark.is-boom::after {
+        animation: none;
+    }
+
+    .khzana-fuse-spark.is-boom::after,
+    .khzana-fuse-particle {
+        display: none;
+    }
+}
+
+/* The time left until the next prayer, shown while the burning point is hovered */
+.khzana-fuse-tip {
+    position: fixed;
+    top: 0;
+    left: 0;
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    padding: 10px 16px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--card-bg);
+    color: var(--text-dark);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    line-height: 1.3;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 1160;
+}
+
+/* display above would otherwise override the hidden attribute */
+.khzana-fuse-tip[hidden] {
+    display: none;
+}
+
+.khzana-fuse-tip-label {
+    color: var(--text-light);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.khzana-fuse-tip-name {
+    font-size: 16px;
+}
+
+.khzana-fuse-tip-count {
+    color: var(--primary);
+    font-size: 26px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+body.dark-mode .khzana-fuse-tip-count {
+    color: #FFB347;
+}
+
+.khzana-fuse-tip-at {
+    color: var(--text-light);
+    font-size: 12px;
 }
 
 .mobile-menu-btn {

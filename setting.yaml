@@ -23,6 +23,10 @@ adan_pause_after_minutes: 3
 # No sound, and it works with or without the adan. Open the site with ?wisdom=test to preview it.
 wisdom_hourly: true
 
+# Burn the frame around the page like a fuse: whole when a prayer time enters at the visitor's location, used up when the next one enters. "true" or "false".
+# Hovering the burning point shows the time left until the next prayer. It works with or without the adan. Open the site with ?fuse=test to preview it.
+frame_fuse: true
+
 # Seconds between automatic confetti bursts at the cursor (celebrations mode only)
 animation_automation_time_interval: 3
 

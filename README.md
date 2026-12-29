@@ -89,6 +89,14 @@ With `adan: true` in `setting.yaml`, the adan has priority over everything else.
 - The adan starts at once wherever the browser allows sound. A browser that blocks sound until the visitor has clicked, tapped or typed on the page stays silent (no music either) and starts the adan at that first click, up to 10 minutes after the prayer time.
 - Open the site with `?adan=test` to preview it with the prayer that entered last, or `?adan=fajr` (`dhuhr`, `asr`, `maghrib`, `isha`) for a given prayer.
 
+### Frame fuse
+
+With `frame_fuse: true` in `setting.yaml`, the braid frame around the page burns like the fuse of a bomb. It is whole when a prayer time enters at the visitor's location and is used up when the next one enters, so its speed follows the wait between the two prayers: fast between Maghrib and Isha, slow through the night. It burns the way the braid runs, from the top left corner: down the left side, along the bottom, up the right side and back along the top. The burnt part stays as ash, and the fuse goes off and starts again whole at each prayer time.
+
+- Hovering the burning point (or focusing it with the keyboard, or tapping it on a phone) shows the next prayer, the time left until it, counting down, and the time and city it is computed for.
+- It uses the same location and `adan_method` as the adan, and works with `adan: false` too.
+- Open the site with `?fuse=test` to preview it: the whole frame burns in a minute, again and again.
+
 Edit the following files in the source project:
 - `client/src/pages/Home.tsx` - Homepage content
 - `client/src/pages/About.tsx` - About page

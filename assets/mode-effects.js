@@ -8,7 +8,8 @@
         adan: true,
         adan_method: 'mwl',
         adan_pause_after_minutes: 3,
-        wisdom_hourly: true
+        wisdom_hourly: true,
+        frame_fuse: true
     };
 
     function parseBoolean(value) {
@@ -68,6 +69,11 @@
                 const parsed = parseBoolean(value);
                 if (parsed !== null) {
                     settings.wisdom_hourly = parsed;
+                }
+            } else if (key === 'frame_fuse') {
+                const parsed = parseBoolean(value);
+                if (parsed !== null) {
+                    settings.frame_fuse = parsed;
                 }
             }
         }
@@ -759,6 +765,22 @@
         return location;
     }
 
+    // The calculation method and the visitor's location, worked out once for the adan and for the frame fuse.
+    let prayerTimesRequest = null;
+    function preparePrayerTimes(settings) {
+        if (!prayerTimesRequest) {
+            prayerTimesRequest = (async () => {
+                if (window.PrayerTimes.METHODS[settings.adan_method]) {
+                    adanController.method = settings.adan_method;
+                } else {
+                    console.warn(`Unknown adan_method "${settings.adan_method}"; falling back to mwl.`);
+                }
+                adanController.location = await resolveVisitorLocation();
+            })();
+        }
+        return prayerTimesRequest;
+    }
+
     // Prayer times of yesterday, today and tomorrow on the visitor's calendar, oldest first.
     function buildPrayerSchedule(now) {
         const { lat, lng } = adanController.location;
@@ -1054,6 +1076,7 @@
         const entered = lastEnteredPrayer(preview && preview !== 'test' ? preview : '');
         if (entered) showPrayerTitle(entered);
         showPlace();
+        if (fuse.frame) tickFuse(); // the fuse burns for the prayer times of this city
 
         // An adan that started for the other city stops when it is not a prayer time in this one.
         if (!preview && adanController.playing && !(entered && Date.now() - entered.time <= ADAN_GRACE_MS)) {
@@ -1088,12 +1111,6 @@
             return;
         }
 
-        if (window.PrayerTimes.METHODS[settings.adan_method]) {
-            adanController.method = settings.adan_method;
-        } else {
-            console.warn(`Unknown adan_method "${settings.adan_method}"; falling back to mwl.`);
-        }
-
         await loadWisdoms();
         bindAudioButton();
         bindCityChoice();
@@ -1103,7 +1120,7 @@
         }
 
         adanController.resumeMusicDelayMs = settings.adan_pause_after_minutes * 60 * 1000;
-        adanController.location = await resolveVisitorLocation();
+        await preparePrayerTimes(settings);
 
         // Preview without waiting for a prayer time: ?adan=test announces the prayer that entered last,
         // ?adan=fajr (or dhuhr, asr, maghrib, isha) a given one.
@@ -1148,6 +1165,302 @@
             // Skip an hour that started while the device was asleep.
             if (now - hour <= HOUR_START_GRACE_MS && !adanController.busy) showWisdom(null, hour);
         }, 1000);
+    }
+
+    // ---- Frame fuse ----
+    // The khzana frame burns like the fuse of a bomb. It is whole when a prayer time enters, burns the way the
+    // braid runs (down the left side, along the bottom, up the right side and back along the top) and is used
+    // up when the next prayer time enters. So its speed follows the wait: the four sides burn in an hour and a
+    // half between Maghrib and Isha, and take the whole night between Isha and Fajr.
+    // Hovering the burning point shows the time left, counting down.
+
+    const FUSE_TEST_LAP_MS = 60 * 1000; // ?fuse=test burns the whole frame in a minute, again and again
+    const FUSE_STEP_PX = 0.5; // the burning point is drawn again each time it has moved this far
+    const FUSE_TRAIL_PX = 70; // how far behind the burning point the fuse still glows
+    const FUSE_SPARKS = 6;
+    const FUSE_TIP_GAP_PX = 14;
+    const FUSE_RETRY_MS = 5000; // how often to look again while no prayer time is known
+    const FUSE_BOOM_GRACE_MS = 3000; // how long after a prayer time the fuse may still go off
+
+    const fuse = {
+        frame: null, // the braid still to burn
+        ash: null, // the burnt braid
+        ember: null, // the glow just behind the burning point
+        spark: null, // the burning point
+        tip: null,
+        tipLabel: null,
+        tipName: null,
+        tipCount: null,
+        tipAt: null,
+        tipReasons: new Set(), // why the bubble is open: 'hover', 'focus', 'pinned'
+        tipIntervalId: null,
+        path: null,
+        point: { x: 0, y: 0, nx: 1, ny: 0 },
+        span: null, // { location, start, end, prayer }: what the fuse is burning towards
+        testStart: 0,
+        timerId: null
+    };
+
+    // The middle line of the braid: a rectangle with rounded corners, followed the way the braid runs from the
+    // end of the top side. `pointAt(distance)` gives the place that far along it, with the direction that points
+    // into the page from there; `angleAt(distance)` gives where it is seen from the centre of the page, in
+    // degrees clockwise from the top, as CSS conic gradients count them.
+    function fusePath(frame) {
+        const box = frame.getBoundingClientRect();
+        const size = parseFloat(getComputedStyle(frame).borderTopWidth) || 5;
+        const radius = size * 2.5; // the corners of the border image are three times as wide as the braid
+        const left = box.left + size / 2;
+        const top = box.top + size / 2;
+        const right = box.right - size / 2;
+        const bottom = box.bottom - size / 2;
+        const quarter = Math.PI / 2;
+
+        const corner = (x, y, from) => ({
+            length: radius * quarter,
+            at: (share) => {
+                const angle = from - share * quarter;
+                return { x: x + radius * Math.cos(angle), y: y + radius * Math.sin(angle), nx: -Math.cos(angle), ny: -Math.sin(angle) };
+            }
+        });
+        const side = (x0, y0, x1, y1, nx, ny) => ({
+            length: Math.hypot(x1 - x0, y1 - y0),
+            at: (share) => ({ x: x0 + (x1 - x0) * share, y: y0 + (y1 - y0) * share, nx, ny })
+        });
+        const pieces = [
+            corner(left + radius, top + radius, -quarter),
+            side(left, top + radius, left, bottom - radius, 1, 0),
+            corner(left + radius, bottom - radius, Math.PI),
+            side(left + radius, bottom, right - radius, bottom, 0, -1),
+            corner(right - radius, bottom - radius, quarter),
+            side(right, bottom - radius, right, top + radius, -1, 0),
+            corner(right - radius, top + radius, 0),
+            side(right - radius, top, left + radius, top, 0, 1)
+        ];
+        const length = pieces.reduce((total, piece) => total + piece.length, 0);
+
+        function pointAt(distance) {
+            let rest = Math.min(Math.max(distance, 0), length);
+            for (const piece of pieces) {
+                if (rest <= piece.length) return piece.at(piece.length ? rest / piece.length : 0);
+                rest -= piece.length;
+            }
+            return pieces[pieces.length - 1].at(1);
+        }
+
+        function angleAt(distance) {
+            const point = pointAt(distance);
+            const degrees = Math.atan2(point.x - (box.left + box.width / 2), (box.top + box.height / 2) - point.y) * 180 / Math.PI;
+            return (degrees + 360) % 360;
+        }
+
+        return { length, pointAt, angleAt };
+    }
+
+    // The wait the fuse is burning through: from the prayer that entered last to the next one.
+    // With ?fuse=test it is a lap of a minute, named after the next prayer.
+    function fuseSpan(now) {
+        const location = adanController.location;
+        const current = fuse.span;
+        if (current && current.location === location && now >= current.start && now < current.end) return current;
+
+        const schedule = location ? buildPrayerSchedule(new Date(now)) : [];
+        const previous = schedule.filter(entry => entry.time <= now).pop();
+        const next = schedule.find(entry => entry.time > now);
+
+        if (fuse.testStart) {
+            const start = now - (now - fuse.testStart) % FUSE_TEST_LAP_MS;
+            fuse.span = { location, start, end: start + FUSE_TEST_LAP_MS, prayer: next ? next.prayer : 'dhuhr' };
+        } else {
+            // No location, or no prayer on either side (polar day or night): no fuse.
+            fuse.span = previous && next ? { location, start: previous.time, end: next.time, prayer: next.prayer } : null;
+        }
+        return fuse.span;
+    }
+
+    // Draws the fuse as it is at `now`, and returns in how many milliseconds it needs drawing again.
+    function drawFuse(now) {
+        const { frame, ash, ember, spark } = fuse;
+        const span = fuseSpan(now);
+
+        frame.classList.toggle('is-fuse', Boolean(span));
+        ash.hidden = ember.hidden = spark.hidden = !span;
+        if (!span) {
+            showFuseTip();
+            return FUSE_RETRY_MS;
+        }
+
+        if (!fuse.path) fuse.path = fusePath(frame);
+        const path = fuse.path;
+        const progress = Math.min(Math.max((now - span.start) / (span.end - span.start), 0), 1);
+        const distance = progress * path.length;
+        const turn = (degrees) => ((degrees % 360) + 360) % 360;
+
+        // The burnt part is what is seen from the centre of the page between the burning point and the start
+        // of the fuse, going clockwise.
+        const from = path.angleAt(distance);
+        let burnt = turn(path.angleAt(0) - from);
+        if (progress > 0.5 && burnt < 180) burnt = 360;
+        if (progress < 0.5 && burnt > 180) burnt = 0;
+        const trail = Math.min(turn(path.angleAt(Math.max(distance - FUSE_TRAIL_PX, 0)) - from), burnt);
+
+        for (const layer of [frame, ash, ember]) {
+            layer.style.setProperty('--fuse-from', `${from.toFixed(3)}deg`);
+            layer.style.setProperty('--fuse-burnt', `${burnt.toFixed(3)}deg`);
+            layer.style.setProperty('--fuse-trail', `${trail.toFixed(3)}deg`);
+        }
+
+        fuse.point = path.pointAt(distance);
+        spark.style.transform = `translate(${fuse.point.x.toFixed(2)}px, ${fuse.point.y.toFixed(2)}px)`;
+        if (!fuse.tip.hidden) placeFuseTip();
+
+        const msPerStep = FUSE_STEP_PX * (span.end - span.start) / path.length;
+        return Math.min(Math.max(msPerStep, 16), 1000);
+    }
+
+    function tickFuse() {
+        clearTimeout(fuse.timerId);
+        const now = Date.now();
+        const previous = fuse.span;
+        fuse.timerId = setTimeout(tickFuse, drawFuse(now));
+
+        // The fuse is used up: the prayer time enters, and a new fuse is lit for the next one.
+        if (previous && fuse.span && fuse.span !== previous && now >= previous.end && now - previous.end < FUSE_BOOM_GRACE_MS) {
+            fuse.spark.classList.remove('is-boom');
+            void fuse.spark.offsetWidth; // so that the animation starts again
+            fuse.spark.classList.add('is-boom');
+        }
+        if (fuse.span !== previous) updateFuseTip();
+    }
+
+    // Sends a spark off in a new direction, more or less towards the inside of the page.
+    function throwFuseSpark(particle) {
+        const angle = Math.atan2(fuse.point.ny, fuse.point.nx) + (Math.random() - 0.5) * Math.PI * 1.3;
+        const reach = 8 + Math.random() * 20;
+        particle.style.setProperty('--dx', `${(Math.cos(angle) * reach).toFixed(1)}px`);
+        particle.style.setProperty('--dy', `${(Math.sin(angle) * reach).toFixed(1)}px`);
+    }
+
+    // "Next prayer / Asr · العصر / 01:23:45 / at 3:42 PM · Casablanca"
+    function updateFuseTip() {
+        const span = fuse.span;
+        if (!span) return;
+
+        const [prayerName, prayerNameArabic] = PRAYER_NAMES[span.prayer];
+        const arabicName = document.createElement('bdi');
+        arabicName.lang = 'ar';
+        arabicName.textContent = prayerNameArabic;
+        fuse.tipName.replaceChildren(`${prayerName} · `, arabicName);
+        fuse.tipLabel.textContent = fuse.testStart ? 'Next prayer (preview)' : 'Next prayer';
+
+        const secondsLeft = Math.max(Math.ceil((span.end - Date.now()) / 1000), 0);
+        const twoDigits = (value) => String(value).padStart(2, '0');
+        const count = `${twoDigits(Math.floor(secondsLeft / 3600))}:${twoDigits(Math.floor(secondsLeft / 60) % 60)}:${twoDigits(secondsLeft % 60)}`;
+        if (fuse.tipCount.textContent !== count) fuse.tipCount.textContent = count;
+
+        const city = span.location && span.location.city;
+        fuse.tipAt.textContent = fuse.testStart ? 'the frame burns in a minute' : `at ${formatClockTime(span.end)}${city ? ` · ${city}` : ''}`;
+    }
+
+    // The bubble sits next to the burning point, on the side of the page, and stays inside the frame.
+    function placeFuseTip() {
+        const { tip, point } = fuse;
+        const width = tip.offsetWidth;
+        const height = tip.offsetHeight;
+        const away = FUSE_TIP_GAP_PX + (Math.abs(point.nx) * width + Math.abs(point.ny) * height) / 2;
+        const margin = 10;
+        const keepIn = (value, size, room) => Math.min(Math.max(value, margin), Math.max(room - size - margin, margin));
+        const x = keepIn(point.x + point.nx * away - width / 2, width, document.documentElement.clientWidth);
+        const y = keepIn(point.y + point.ny * away - height / 2, height, document.documentElement.clientHeight);
+        tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    }
+
+    // Opens the bubble for as long as there is a reason to (the pointer is on the burning point, it has the
+    // keyboard focus, or it was tapped), and counts down in it meanwhile.
+    function showFuseTip(reason, on) {
+        if (reason) fuse.tipReasons[on ? 'add' : 'delete'](reason);
+        const open = Boolean(fuse.span) && fuse.tipReasons.size > 0;
+        if (open === !fuse.tip.hidden) return;
+
+        fuse.tip.hidden = !open;
+        clearInterval(fuse.tipIntervalId);
+        if (open) {
+            updateFuseTip();
+            placeFuseTip();
+            fuse.tipIntervalId = setInterval(updateFuseTip, 250);
+        }
+    }
+
+    async function initFrameFuse(settings) {
+        const frame = document.querySelector('.khzana-frame');
+        if (!settings.frame_fuse || !frame || !window.PrayerTimes) return;
+
+        await preparePrayerTimes(settings);
+        if (addressParameter('fuse') === 'test') fuse.testStart = Date.now();
+
+        const add = (tag, className, parent) => {
+            const element = document.createElement(tag);
+            element.className = className;
+            if (parent) parent.append(element);
+            return element;
+        };
+
+        fuse.ash = add('div', 'khzana-fuse-ash');
+        fuse.ember = add('div', 'khzana-fuse-ember');
+        fuse.ash.setAttribute('aria-hidden', 'true');
+        fuse.ember.setAttribute('aria-hidden', 'true');
+
+        fuse.tip = add('div', 'khzana-fuse-tip');
+        fuse.tip.id = 'khzanaFuseTip';
+        fuse.tip.setAttribute('role', 'tooltip');
+        fuse.tip.hidden = true;
+        fuse.tipLabel = add('span', 'khzana-fuse-tip-label', fuse.tip);
+        fuse.tipName = add('strong', 'khzana-fuse-tip-name', fuse.tip);
+        fuse.tipCount = add('span', 'khzana-fuse-tip-count', fuse.tip);
+        fuse.tipAt = add('span', 'khzana-fuse-tip-at', fuse.tip);
+
+        const spark = fuse.spark = add('button', 'khzana-fuse-spark');
+        spark.type = 'button';
+        spark.setAttribute('aria-label', 'Time left until the next prayer');
+        spark.setAttribute('aria-describedby', fuse.tip.id);
+        for (let i = 0; i < FUSE_SPARKS; i++) {
+            const particle = add('i', 'khzana-fuse-particle', spark);
+            particle.style.animationDuration = `${(0.45 + Math.random() * 0.6).toFixed(2)}s`;
+            particle.style.animationDelay = `${(-Math.random()).toFixed(2)}s`;
+            throwFuseSpark(particle);
+            particle.addEventListener('animationiteration', () => throwFuseSpark(particle));
+        }
+
+        spark.addEventListener('pointerenter', () => showFuseTip('hover', true));
+        spark.addEventListener('pointerleave', () => showFuseTip('hover', false));
+        spark.addEventListener('focus', () => showFuseTip('focus', true));
+        spark.addEventListener('blur', () => showFuseTip('focus', false));
+        // A finger cannot hover: a tap keeps the bubble open until the next tap elsewhere.
+        spark.addEventListener('pointerdown', (event) => {
+            if (event.pointerType !== 'mouse') showFuseTip('pinned', true);
+        });
+        document.addEventListener('pointerdown', (event) => {
+            if (!spark.contains(event.target)) showFuseTip('pinned', false);
+        });
+        spark.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') return;
+            fuse.tipReasons.clear();
+            showFuseTip();
+        });
+        spark.addEventListener('animationend', (event) => {
+            if (event.animationName === 'khzana-fuse-boom') spark.classList.remove('is-boom');
+        });
+
+        fuse.frame = frame;
+        frame.after(fuse.ash, fuse.ember, spark, fuse.tip);
+
+        window.addEventListener('resize', () => {
+            fuse.path = null;
+            tickFuse();
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) tickFuse(); // catch up after a while in a background tab
+        });
+        tickFuse();
     }
 
     function initCelebrations(settings) {
@@ -1216,6 +1529,7 @@
         const adanSetUp = initAdan(settings, catalog).catch(error => console.warn('Could not set up the adan.', error));
         await Promise.race([adanSetUp, wait(ADAN_PRIORITY_WAIT_MS)]);
         initHourlyWisdom(settings).catch(error => console.warn('Could not set up the wisdom of the hour.', error));
+        initFrameFuse(settings).catch(error => console.warn('Could not set up the frame fuse.', error));
         await configurePlayer(resolveAudioSelection(settings, catalog));
 
         if (settings.mode === 'celebrations') {
