@@ -9,6 +9,7 @@
         adan_method: 'mwl',
         adan_pause_after_minutes: 3,
         wisdom_hourly: true,
+        wisdom_hourly_ping: true,
         frame_fuse: true
     };
 
@@ -69,6 +70,11 @@
                 const parsed = parseBoolean(value);
                 if (parsed !== null) {
                     settings.wisdom_hourly = parsed;
+                }
+            } else if (key === 'wisdom_hourly_ping') {
+                const parsed = parseBoolean(value);
+                if (parsed !== null) {
+                    settings.wisdom_hourly_ping = parsed;
                 }
             } else if (key === 'frame_fuse') {
                 const parsed = parseBoolean(value);
@@ -558,7 +564,7 @@
     // ---- Adan ----
     // When a prayer time enters at the visitor's location, the adan plays once and a wisdom (hadith or proverb)
     // is shown with it. The adan has priority: background music stops at once and stays quiet until a few minutes after it.
-    // The same modal also opens with a wisdom at the start of every hour, without any sound.
+    // The same modal also opens with a wisdom at the start of every hour, with a ping instead of the adan.
 
     const WISDOMS_PATH = 'assets/data/wisdom.json';
     const HOUR_START_GRACE_MS = 2 * 60 * 1000; // how long after the start of an hour its wisdom may still show
@@ -951,10 +957,11 @@
 
     // Opens the modal with a random hadith or proverb, for the prayer that entered (`entry`) or, without one,
     // for the hour that started at `hourStart`. It stays until it is dismissed, whatever the adan does.
+    // Returns whether the modal shows.
     function showWisdom(entry, hourStart = Date.now()) {
         const dialog = document.getElementById('adanDialog');
         const wisdom = pickRandom(wisdoms);
-        if (!wisdom || !dialog || typeof dialog.showModal !== 'function') return;
+        if (!wisdom || !dialog || typeof dialog.showModal !== 'function') return false;
 
         dialog.dataset.kind = entry ? 'prayer' : 'hour';
         document.getElementById('adanDialogLabel').textContent = entry ? 'Prayer time' : 'Wisdom of the hour';
@@ -987,6 +994,7 @@
 
         // Still open since the previous prayer or hour: it now shows this one.
         if (!dialog.open) dialog.showModal();
+        return true;
     }
 
     // "7:02 PM", on the visitor's clock.
@@ -1143,7 +1151,8 @@
 
     // ---- Wisdom of the hour ----
     // At the start of every hour on the visitor's clock, the modal opens with a random wisdom, until it is
-    // dismissed. No sound, and the music keeps playing. A prayer being announced keeps the modal for itself.
+    // dismissed. A ping is heard with it, over the music, which keeps playing. A prayer being announced keeps
+    // the modal for itself.
     async function initHourlyWisdom(settings) {
         if (!settings.wisdom_hourly) return;
 
@@ -1153,8 +1162,16 @@
         const startOfHour = (date) => new Date(date).setMinutes(0, 0, 0);
         let lastHour = startOfHour(new Date()); // the hour the page opened in is not announced
 
+        const announceHour = (hour) => {
+            if (adanController.busy || !showWisdom(null, hour)) return;
+            if (!settings.wisdom_hourly_ping) return;
+
+            const dialog = document.getElementById('adanDialog');
+            ringPing(() => dialog.open && dialog.dataset.kind === 'hour');
+        };
+
         // Preview without waiting for the next hour: ?wisdom=test
-        if (addressParameter('wisdom') === 'test' && !adanController.busy) showWisdom(null, lastHour);
+        if (addressParameter('wisdom') === 'test') announceHour(lastHour);
 
         setInterval(() => {
             const now = Date.now();
@@ -1163,8 +1180,73 @@
 
             lastHour = hour;
             // Skip an hour that started while the device was asleep.
-            if (now - hour <= HOUR_START_GRACE_MS && !adanController.busy) showWisdom(null, hour);
+            if (now - hour <= HOUR_START_GRACE_MS) announceHour(hour);
         }, 1000);
+    }
+
+    // ---- Ping ----
+    // A short bell made in the browser, so there is no audio file to load.
+    const PING_FREQUENCY = 880; // Hz, the note of the bell
+    const PING_VOLUME = 0.3; // 0 to 1
+    const PING_PARTIALS = [[1, 1, 1.4], [2.76, 0.35, 0.6], [5.4, 0.12, 0.25]]; // [frequency ratio, level, seconds to fade]
+
+    const ping = {
+        context: null,
+        wanted: null // says whether the ping that waits for sound to be allowed is still worth playing
+    };
+
+    // Rings once. Where the browser refuses to play sound before the visitor's first click, the ping rings
+    // at that click, as long as `stillWanted()` holds.
+    function ringPing(stillWanted) {
+        if (!ping.context) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return;
+
+            ping.context = new AudioContextClass();
+            ping.context.addEventListener('statechange', tryPing);
+            for (const type of ['click', 'keydown']) {
+                window.addEventListener(type, tryPing, { capture: true, passive: true });
+            }
+        }
+
+        ping.wanted = stillWanted;
+        tryPing();
+    }
+
+    function tryPing() {
+        const context = ping.context;
+        if (!ping.wanted) return;
+
+        if (context.state !== 'running') {
+            // Granted at once after a click on the page; `statechange` then comes back here.
+            context.resume().catch(() => {});
+            return;
+        }
+
+        const stillWanted = ping.wanted;
+        ping.wanted = null;
+        if (stillWanted()) playPing(context);
+    }
+
+    function playPing(context) {
+        const now = context.currentTime;
+        const output = context.createGain();
+        output.gain.value = PING_VOLUME;
+        output.connect(context.destination);
+
+        PING_PARTIALS.forEach(([ratio, level, fade], index) => {
+            const oscillator = context.createOscillator();
+            const envelope = context.createGain();
+            oscillator.frequency.value = PING_FREQUENCY * ratio;
+            envelope.gain.setValueAtTime(0.0001, now);
+            envelope.gain.exponentialRampToValueAtTime(level, now + 0.008);
+            envelope.gain.exponentialRampToValueAtTime(0.0001, now + fade);
+            oscillator.connect(envelope);
+            envelope.connect(output);
+            oscillator.start(now);
+            oscillator.stop(now + fade + 0.05);
+            if (index === 0) oscillator.onended = () => output.disconnect(); // the longest one
+        });
     }
 
     // ---- Frame fuse ----

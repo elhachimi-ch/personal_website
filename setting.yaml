@@ -20,8 +20,13 @@ adan_method: morocco
 adan_pause_after_minutes: 3
 
 # Show a random hadith or proverb from assets/data/wisdom.json at the start of every hour, until it is dismissed. "true" or "false".
-# No sound, and it works with or without the adan. Open the site with ?wisdom=test to preview it.
+# It works with or without the adan. Open the site with ?wisdom=test to preview it.
 wisdom_hourly: true
+
+# Ring a short ping when the hourly wisdom shows. "true" or "false".
+# A browser that blocks sound until the visitor's first click rings it at that click, if the wisdom is still showing:
+# in a ?wisdom=test preview, click on the text of the wisdom to hear it.
+wisdom_hourly_ping: true
 
 # Burn the frame around the page like a fuse: whole when a prayer time enters at the visitor's location, used up when the next one enters. "true" or "false".
 # Hovering the burning point shows the time left until the next prayer. It works with or without the adan. Open the site with ?fuse=test to preview it.
