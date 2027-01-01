@@ -118,6 +118,44 @@
         return match ? match[1] : '';
     }
 
+    // The player's position is read every AUDIO_CHECK_MS and is itself a little late, so the jump over
+    // a skipped part is made this many seconds before the part begins.
+    const AUDIO_CHECK_MS = 250;
+    const SKIP_LEAD_SECONDS = 0.75;
+
+    // Reads the optional "skip" column: the parts of a track to jump over, in seconds, e.g. "95-101;240-246.5".
+    // Returns the parts in order, overlapping ones joined, or null when the value cannot be read.
+    function parseSkipRanges(raw) {
+        const ranges = [];
+        for (const part of raw.split(';').map(p => p.trim()).filter(Boolean)) {
+            const match = part.match(/^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/);
+            if (!match) return null;
+
+            const from = Number(match[1]);
+            const to = Number(match[2]);
+            if (to <= from) return null;
+            ranges.push({ from, to });
+        }
+
+        ranges.sort((a, b) => a.from - b.from);
+        const joined = [];
+        for (const range of ranges) {
+            const last = joined[joined.length - 1];
+            if (last && range.from - SKIP_LEAD_SECONDS <= last.to) {
+                last.to = Math.max(last.to, range.to);
+            } else {
+                joined.push(range);
+            }
+        }
+        return joined;
+    }
+
+    // Where to jump to when the position is in (or about to enter) a skipped part, otherwise null.
+    function skipTargetAt(track, seconds) {
+        const range = track.skip.find(r => seconds >= r.from - SKIP_LEAD_SECONDS && seconds < r.to);
+        return range ? range.to : null;
+    }
+
     function parseAudiosCSV(text) {
         const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         if (!lines.length) return [];
@@ -130,6 +168,7 @@
         }
 
         const [nameIndex, genreIndex, linkIndex, startIndex, endIndex] = columns;
+        const skipIndex = header.indexOf('skip'); // optional column
         const tracks = [];
 
         for (let i = 1; i < lines.length; i++) {
@@ -139,17 +178,26 @@
             const link = (cols[linkIndex] || '').trim();
             const startRaw = (cols[startIndex] || '').trim();
             const endRaw = (cols[endIndex] || '').trim();
-            const startTime = startRaw === '' ? 0 : Number(startRaw);
+            const skipRaw = skipIndex === -1 ? '' : (cols[skipIndex] || '').trim();
+            let startTime = startRaw === '' ? 0 : Number(startRaw);
             // Empty end_time means play through to the video's natural end.
             const endTime = endRaw === '' ? null : Number(endRaw);
+            const skip = parseSkipRanges(skipRaw);
             const videoId = extractYouTubeId(link);
 
-            if (!videoId || !Number.isFinite(startTime) || startTime < 0 || (endTime !== null && (!Number.isFinite(endTime) || endTime <= startTime))) {
+            // A track that would start inside a skipped part starts right after it.
+            if (skip) {
+                const target = skipTargetAt({ skip }, startTime);
+                if (target !== null) startTime = target;
+            }
+
+            // A row whose skip value cannot be read is left out: playing it would play the part it was meant to hide.
+            if (!videoId || !skip || !Number.isFinite(startTime) || startTime < 0 || (endTime !== null && (!Number.isFinite(endTime) || endTime <= startTime))) {
                 console.warn(`Skipping invalid audios.csv row: "${lines[i]}"`);
                 continue;
             }
 
-            tracks.push({ name, genre, link, videoId, start_time: startTime, end_time: endTime });
+            tracks.push({ name, genre, link, videoId, start_time: startTime, end_time: endTime, skip });
         }
 
         return tracks;
@@ -455,10 +503,19 @@
                 return;
             }
 
-            if (player.isPlaying() && selection.end_time !== null && player.getCurrentTime() >= selection.end_time) {
+            if (!player.isPlaying()) return;
+
+            const seconds = player.getCurrentTime();
+            const skipTo = skipTargetAt(selection, seconds);
+            const pastEnd = selection.end_time !== null
+                && (seconds >= selection.end_time || (skipTo !== null && skipTo >= selection.end_time));
+            if (pastEnd) {
                 player.seekTo(selection.start_time);
+            } else if (skipTo !== null) {
+                // A part listed in the track's "skip" column: jump over it.
+                player.seekTo(skipTo);
             }
-        }, 500);
+        }, AUDIO_CHECK_MS);
     }
 
     function stopLoopCheck() {

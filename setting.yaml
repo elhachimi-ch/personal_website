@@ -5,7 +5,7 @@ mode: normal
 genre: enthousiastic
 
 # Exact track to play by name. Leave empty to keep the random selection by genre. Must match a "name" value in assets/data/audios.csv (case-insensitive).
-# audio_name: now_its_time
+# audio_name: byad_o_k7al
 
 # Play the adan when a prayer time enters at the visitor's location, and show a hadith or proverb from assets/data/wisdom.json with it. "true" or "false".
 # The adan has priority: the background audio stops as soon as the prayer time enters.

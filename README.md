@@ -76,6 +76,8 @@ Edit `assets/data/teaching.json` to update courses. Each entry has a `title`, im
 
 Edit `assets/data/acheavements_awards.json` to update awards and achievements; cards appear in file order. Only `title` is required. The other fields are `type`, `issuer`, `topic`, `issued`, `description`, `window` (`start` and `end` years of the ranking calculation; use `null` for `start` when there is none, which shows as "Through 2025") and `buttons`, a list of `label` and `url` pairs that open in a new tab. A `url` can be a web link or a file such as a PDF in `assets/media/certificates/`.
 
+Edit `assets/data/audios.csv` to update the background music. Each row has a `name`, `genre`, YouTube `link`, and optional `start_time` and `end_time` in seconds. The optional `skip` column lists parts of the track to jump over, as `from-to` in seconds with `;` between several parts, for example `95-101;240-246.5`. A row whose `skip` value cannot be read is left out, with a warning in the browser console.
+
 ### Adan at prayer times
 
 With `adan: true` in `setting.yaml`, the adan has priority over everything else. When a prayer time enters at the visitor's location, background music stops at once, the adan plays once and a hadith or proverb shows in a modal that stays until Dismiss is pressed. Dismissing it does not stop the adan. Music resumes `adan_pause_after_minutes` (3 by default) after the adan ends. A page opened within 10 minutes after a prayer time starts with the adan instead of the music. Once the modal is dismissed, the floating audio button stops the adan early.
